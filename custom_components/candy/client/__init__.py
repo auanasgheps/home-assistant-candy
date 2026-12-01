@@ -338,6 +338,17 @@ def _xor_encrypt(plaintext: str, key: str) -> str:
     return encrypted.hex().upper()
 
 
+@backoff.on_exception(
+    backoff.expo, aiohttp.ServerDisconnectedError, max_tries=3, logger=__name__
+)
+async def _open_encrypted_status_response(
+    session: aiohttp.ClientSession, url: str
+) -> aiohttp.ClientResponse:
+    """Retry opening the encrypted status response if the appliance disconnects."""
+    async with _LIMITER:
+        return await session.get(url)
+
+
 async def detect_encryption(
     session: aiohttp.ClientSession, device_ip: str
 ) -> tuple[Encryption, str | None]:
@@ -359,7 +370,7 @@ async def detect_encryption(
             "Failed to get a valid response without encryption, let's try with encrypted=1..."
         )
         url = _status_url(device_ip, use_encryption=True)
-        async with _LIMITER, session.get(url) as resp:
+        async with await _open_encrypted_status_response(session, url) as resp:
             resp_hex = await resp.text()  # Response is hex encoded encrypted data
             resp_hex = resp_hex.strip().strip("\x00").strip()
             try:
