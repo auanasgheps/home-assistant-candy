@@ -333,6 +333,12 @@ def test_supports_scheduled_checkup(
         ("RAPIDO_4DIG_STM_NEL", 5),
         ("BIANCA_TOUCH", 5),
         ("SMART_PRO", 5),
+        ("BRAVA_BI_DIGIT_OD", 15),
+        ("DW_WIFI_BI", 15),
+        ("AXI_BI_LED", 15),
+        ("AXI_FS_SMOOTH_OD", 15),
+        ("DishwasherInterfaceTypeFSTouch", 15),
+        ("DW_NFC_DIGIT_FS", 15),
     ],
 )
 def test_command_settling_delay(interface_type: str | None, expected: int) -> None:
