@@ -455,7 +455,7 @@ async def test_start_with_chosen_settings(
     await _call(hass, "number", "set_value", {"entity_id": delay, "value": 90})
 
     assert await _press_start(hass, entry) == (
-        "DelayStart=90&ExtraDry=0&TreinUno=0&Eco=1&Program=P20"
+        "DelayStart=3&ExtraDry=0&TreinUno=0&Eco=1&Program=P20"
         "&MetaCarico=0&OpzProg=4&w1=8&StartStop=1"
     )
     assert hass.states.get(select).state == "rapid_24"
@@ -609,11 +609,11 @@ def test_command_builders_delay_scaling_and_mask():
     assert params_h["OpenDoorOpt"] == 1
     assert params_h["w1"] == 1
 
-    # r15 > 0 -> delay in minutes
+    # r15 > 0 -> delay in 30-minute steps (30 min -> 1, 90 min -> 3)
     params_m = modern.build_start(
         program_code="P8",
         position=1,
-        delay_minutes=45,
+        delay_minutes=30,
         r15=1,
         three_in_one=False,
         eco=False,
@@ -621,8 +621,21 @@ def test_command_builders_delay_scaling_and_mask():
         extra_dry=False,
         open_door=False,
     )
-    assert params_m["DelayStart"] == 45
+    assert params_m["DelayStart"] == 1
     assert params_m["OpzProg"] == 0
+
+    params_m_90 = modern.build_start(
+        program_code="P8",
+        position=1,
+        delay_minutes=90,
+        r15=1,
+        three_in_one=False,
+        eco=False,
+        half_load=False,
+        extra_dry=False,
+        open_door=False,
+    )
+    assert params_m_90["DelayStart"] == 3
 
     legacy = LegacyTouchDishwasherCommandBuilder(open_door_supported=False)
     legacy_params = legacy.build_start(

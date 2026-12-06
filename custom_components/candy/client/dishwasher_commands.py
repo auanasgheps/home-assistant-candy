@@ -111,9 +111,12 @@ class ModernDishwasherCommandBuilder(DishwasherCommandBuilder):
         extra_dry: bool,
         open_door: bool,
     ) -> dict[str, str | int]:
+        # Confirmed via NautilusDelayStartFragment.java:135 & Command.java:226:
+        # Write command DelayStart uses 30-minute steps when r15 > 0, and 1-hour steps when r15 == 0
+        # (even though status telemetry DelayStart reports minutes when r15 > 0).
         delay_val: int
         if r15 > 0:
-            delay_val = delay_minutes
+            delay_val = delay_minutes // 30
         else:
             delay_val = delay_minutes // 60
 
