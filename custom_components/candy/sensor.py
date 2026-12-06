@@ -35,12 +35,14 @@ from .client import (
     TumbleDryerProgram,
     WashingMachineStatus,
     WashingMachineWashProgram,
+    is_legacy_dishwasher,
+    is_modern_dishwasher,
     load_downloadable_programs,
     parse_dryer_programs,
     parse_wash_programs,
 )
 from .client.model import (
-    DishwasherState,
+    DishwasherStatistics,
     DishwasherStatus,
     DryerProgramState,
     MachineState,
@@ -78,6 +80,11 @@ from .const import (
     DEVICE_NAME_OVEN,
     DEVICE_NAME_TUMBLE_DRYER,
     DEVICE_NAME_WINE_COOLER,
+    DEVICE_TRANSLATION_KEYS,
+    DISHWASHER_HARDNESS_THRESHOLDS_LED,
+    DISHWASHER_HARDNESS_THRESHOLDS_SMOOTH,
+    DISHWASHER_MAINTENANCE_FILTER_THRESHOLD,
+    DISHWASHER_PROGRAM_PANEL,
     DOMAIN,
     DRY_LEVEL_FROM_VALUE,
     DRY_LEVEL_OPTIONS,
@@ -92,9 +99,19 @@ from .const import (
     SUGGESTED_AREA_BATHROOM,
     SUGGESTED_AREA_KITCHEN,
     UNIQUE_ID_DISHWASHER,
+    UNIQUE_ID_DISHWASHER_BUZZER,
+    UNIQUE_ID_DISHWASHER_CYCLE_STATUS,
     UNIQUE_ID_DISHWASHER_ERROR,
+    UNIQUE_ID_DISHWASHER_LIFETIME_CYCLES,
+    UNIQUE_ID_DISHWASHER_MAINT_FILTER,
+    UNIQUE_ID_DISHWASHER_MAINT_FULL_CHECKUP,
+    UNIQUE_ID_DISHWASHER_MAINT_LIMESCALE,
     UNIQUE_ID_DISHWASHER_PROGRAM,
+    UNIQUE_ID_DISHWASHER_PROGRAM_DESCRIPTION,
+    UNIQUE_ID_DISHWASHER_PROGRAM_SELECT,
     UNIQUE_ID_DISHWASHER_REMAINING_TIME,
+    UNIQUE_ID_DISHWASHER_TOTAL_CYCLES,
+    UNIQUE_ID_DISHWASHER_WATER_HARDNESS,
     UNIQUE_ID_OVEN,
     UNIQUE_ID_OVEN_PROGRAM,
     UNIQUE_ID_OVEN_TEMP,
@@ -114,6 +131,7 @@ from .const import (
     UNIQUE_ID_WASH_DETERGENT_CYCLES,
     UNIQUE_ID_WASH_DRY_SELECT,
     UNIQUE_ID_WASH_DRY_TARGET,
+    UNIQUE_ID_WASH_DRY_TOTAL_CYCLES,
     UNIQUE_ID_WASH_ERROR,
     UNIQUE_ID_WASH_ESTIMATED_DURATION,
     UNIQUE_ID_WASH_FILL_PERCENT,
@@ -156,8 +174,12 @@ from .const import (
 from .helpers import (
     cycles_remaining,
     dry_target_label_for_interface,
+    get_dishwasher_error_notification_strings,
     get_dryer_error_notification_strings,
+    is_dishwasher_digit_or_smooth_interface,
     is_washer_dryer,
+    resolve_dishwasher_program_description,
+    resolve_dishwasher_program_name,
     supports_autodose,
     wash_device_name,
 )
@@ -252,6 +274,12 @@ async def async_setup_entry(
         stats_coordinator = hass.data[DOMAIN][config_id].get(DATA_KEY_STATS_COORDINATOR)
         if stats_coordinator is not None:
             entities.append(CandyWashTotalCyclesSensor(stats_coordinator, config_entry))
+            if is_washer_dryer(config_entry, programs) or _was_registered(
+                UNIQUE_ID_WASH_DRY_TOTAL_CYCLES
+            ):
+                entities.append(
+                    CandyWashTotalDryingCyclesSensor(stats_coordinator, config_entry)
+                )
             if config_entry.data.get(CONF_KEY_MAINTENANCE_ENABLED):
                 entities.append(
                     CandyWashMaintFullCheckupSensor(stats_coordinator, config_entry)
@@ -289,14 +317,59 @@ async def async_setup_entry(
             ]
         )
     elif isinstance(coordinator.data, DishwasherStatus):
-        async_add_entities(
-            [
-                CandyDishwasherSensor(coordinator, config_entry),
-                CandyDishwasherProgramSensor(coordinator, config_entry),
-                CandyDishwasherRemainingTimeSensor(coordinator, config_entry),
-                CandyDishwasherErrorSensor(coordinator, config_entry),
-            ]
-        )
+        registry = er.async_get(hass)
+
+        def _was_dw_registered(unique_id_template: str) -> bool:
+            return (
+                registry.async_get_entity_id(
+                    "sensor", DOMAIN, unique_id_template.format(config_id)
+                )
+                is not None
+            )
+
+        dw_entities: list[CandyBaseSensor] = [
+            CandyDishwasherSensor(coordinator, config_entry),
+            CandyDishwasherProgramSensor(coordinator, config_entry),
+            CandyDishwasherProgramDescriptionSensor(coordinator, config_entry),
+            CandyDishwasherRemainingTimeSensor(coordinator, config_entry),
+            CandyDishwasherErrorSensor(coordinator, config_entry),
+            CandyDishwasherCycleStatusSensor(coordinator, config_entry),
+            CandyDishwasherWaterHardnessSensor(coordinator, config_entry),
+            CandyDishwasherBuzzerSensor(coordinator, config_entry),
+        ]
+        stats_coordinator = hass.data[DOMAIN][config_id].get(DATA_KEY_STATS_COORDINATOR)
+        interface_type = config_entry.data.get(CONF_KEY_INTERFACE_TYPE, "")
+        if (
+            (stats_coordinator is None and not is_modern_dishwasher(interface_type))
+            or is_legacy_dishwasher(interface_type)
+            or _was_dw_registered(UNIQUE_ID_DISHWASHER_LIFETIME_CYCLES)
+        ):
+            dw_entities.append(
+                CandyDishwasherLifetimeCyclesSensor(coordinator, config_entry)
+            )
+        if stats_coordinator is not None:
+            dw_entities.append(
+                CandyDishwasherTotalCyclesSensor(stats_coordinator, config_entry)
+            )
+            if config_entry.data.get(CONF_KEY_MAINTENANCE_ENABLED):
+                dw_entities.append(
+                    CandyDishwasherMaintFullCheckupSensor(
+                        stats_coordinator, config_entry
+                    )
+                )
+                if config_entry.data.get(CONF_KEY_MAINTENANCE_LIMESCALE_ENABLED, True):
+                    dw_entities.append(
+                        CandyDishwasherMaintLimescaleSensor(
+                            stats_coordinator, config_entry, coordinator
+                        )
+                    )
+                if config_entry.data.get(CONF_KEY_MAINTENANCE_FILTER_ENABLED, True):
+                    dw_entities.append(
+                        CandyDishwasherMaintFilterSensor(
+                            stats_coordinator, config_entry
+                        )
+                    )
+        async_add_entities(dw_entities)
     elif isinstance(coordinator.data, WineCoolerStatus):
         wc_status = coordinator.data
         entities = [
@@ -330,6 +403,8 @@ async def async_setup_entry(
 
 
 class CandyBaseSensor(CoordinatorEntity, SensorEntity):
+    _attr_has_entity_name = True
+
     def __init__(self, coordinator: DataUpdateCoordinator, config_entry: ConfigEntry):
         super().__init__(coordinator)
         self.config_entry = config_entry
@@ -342,6 +417,7 @@ class CandyBaseSensor(CoordinatorEntity, SensorEntity):
         info = DeviceInfo(
             identifiers={(DOMAIN, self.config_id)},
             name=self.device_name(),
+            translation_key=DEVICE_TRANSLATION_KEYS[self.device_name()],
             manufacturer=manufacturer,
             suggested_area=self.suggested_area(),
         )
@@ -370,13 +446,12 @@ class CandyBaseSensor(CoordinatorEntity, SensorEntity):
 
 class CandyWashingMachineSensor(CandyBaseSensor):
     _attr_translation_key = "washing_machine"
-    _attr_name = "Washing machine"
+    _attr_name = None
 
     def __init__(self, coordinator: DataUpdateCoordinator, config_entry: ConfigEntry):
         super().__init__(coordinator, config_entry)
         if is_washer_dryer(config_entry, None):
             self._attr_translation_key = "washer_dryer"
-            self._attr_name = "Washer dryer"
 
     def device_name(self) -> str:
         return wash_device_name(self.config_entry)
@@ -433,7 +508,6 @@ class CandyWashDryTargetSensor(CandyBaseSensor):
 
     _attr_has_entity_name = True
     _attr_translation_key = "wash_dry_target"
-    _attr_name = "Dry target"
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = [target.label for target in WasherDryerDryTarget]
 
@@ -464,7 +538,6 @@ class CandyWashDryTargetSensor(CandyBaseSensor):
 
 class CandyWashProgramSensor(CandyBaseSensor):
     _attr_translation_key = "wash_program"
-    _attr_name = "Wash program"
 
     def __init__(
         self,
@@ -547,7 +620,6 @@ class CandyWashProgramSensor(CandyBaseSensor):
 
 class CandyWashCycleStatusSensor(CandyBaseSensor):
     _attr_translation_key = "wash_cycle_status"
-    _attr_name = "Wash cycle status"
 
     def device_name(self) -> str:
         return wash_device_name(self.config_entry)
@@ -571,7 +643,6 @@ class CandyWashCycleStatusSensor(CandyBaseSensor):
 
 class CandyWashRemainingTimeSensor(CandyBaseSensor):
     _attr_translation_key = "wash_remaining_time"
-    _attr_name = "Wash cycle remaining time"
 
     def device_name(self) -> str:
         return wash_device_name(self.config_entry)
@@ -607,7 +678,6 @@ class CandyWashTemperatureSensor(CandyBaseSensor):
     """Set temperature selected on the washing machine."""
 
     _attr_translation_key = "wash_temperature"
-    _attr_name = "Wash temperature"
 
     def device_name(self) -> str:
         return wash_device_name(self.config_entry)
@@ -640,7 +710,6 @@ class CandyWashSpinSpeedSensor(CandyBaseSensor):
     """Spin speed selected on the washing machine."""
 
     _attr_translation_key = "wash_spin_speed"
-    _attr_name = "Wash spin speed"
 
     def device_name(self) -> str:
         return wash_device_name(self.config_entry)
@@ -669,7 +738,6 @@ class CandyWashFillPercentSensor(CandyBaseSensor):
     """Water fill level in the drum (0-100%)."""
 
     _attr_translation_key = "wash_fill_level"
-    _attr_name = "Wash fill level"
 
     def device_name(self) -> str:
         return wash_device_name(self.config_entry)
@@ -698,7 +766,6 @@ class CandyWashErrorSensor(CandyBaseSensor, RestoreSensor):
     """Error code reported by the washing machine (0 = no error)."""
 
     _attr_translation_key = "wash_error_code"
-    _attr_name = "Wash error code"
     _restored_state: int | None = None
 
     async def async_added_to_hass(self) -> None:
@@ -742,7 +809,6 @@ class CandyWashDelaySensor(CandyBaseSensor):
     """Delay start value set on the washing machine."""
 
     _attr_translation_key = "wash_delay_start"
-    _attr_name = "Wash delay start"
 
     def device_name(self) -> str:
         return wash_device_name(self.config_entry)
@@ -775,7 +841,6 @@ class CandyWashNtcWaterSensor(CandyBaseSensor):
     """Raw NTC water temperature sensor reading."""
 
     _attr_translation_key = "wash_ntc_water"
-    _attr_name = "Wash NTC water"
 
     def device_name(self) -> str:
         return wash_device_name(self.config_entry)
@@ -804,7 +869,6 @@ class CandyWashNtcDrumSensor(CandyBaseSensor):
     """Raw NTC drum temperature sensor reading."""
 
     _attr_translation_key = "wash_ntc_drum"
-    _attr_name = "Wash NTC drum"
 
     def device_name(self) -> str:
         return wash_device_name(self.config_entry)
@@ -833,7 +897,6 @@ class CandyWashMotorFreqSensor(CandyBaseSensor):
     """Motor APS frequency reported by the washing machine."""
 
     _attr_translation_key = "wash_motor_frequency"
-    _attr_name = "Wash motor frequency"
 
     def device_name(self) -> str:
         return wash_device_name(self.config_entry)
@@ -870,7 +933,6 @@ class CandyWashSoilLevelSensor(CandyBaseSensor):
     """Current stain level reported by the washing machine."""
 
     _attr_translation_key = "wash_soil_level"
-    _attr_name = "Wash stain level"
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = list(SOIL_LABELS.values())
 
@@ -954,7 +1016,6 @@ class CandyWashCheckUpResultSensor(CandyBaseSensor, RestoreSensor):
     """Result of the last completed automatic diagnostic (DisTestRes)."""
 
     _attr_translation_key = "wash_checkup_result"
-    _attr_name = "Last check-up result"
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = ["not_run", "ok", "problem"]
     _attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -963,7 +1024,8 @@ class CandyWashCheckUpResultSensor(CandyBaseSensor, RestoreSensor):
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         if (last := await self.async_get_last_sensor_data()) is not None:
-            if last.native_value in self._attr_options:
+            options = self._attr_options or []
+            if last.native_value in options:
                 self._restored_state = str(last.native_value)
 
     @property
@@ -985,14 +1047,12 @@ class CandyWashCheckUpResultSensor(CandyBaseSensor, RestoreSensor):
         _code_to_state = {1: "ok", 2: "problem"}
         if self.coordinator.data is not None:
             result = cast(WashingMachineStatus, self.coordinator.data).dis_test_res
-            if result is not None:
-                if result.code != 0:
-                    return _code_to_state.get(result.code)
-                cached = self.config_entry.data.get(CONF_KEY_CHECKUP_LAST_RESULT)
-                if cached in _code_to_state:
-                    return _code_to_state[cached]
-                return "not_run"
-        return self._restored_state
+            if result is not None and result.code != 0:
+                return _code_to_state.get(result.code)
+        cached = self.config_entry.data.get(CONF_KEY_CHECKUP_LAST_RESULT)
+        if cached in _code_to_state:
+            return _code_to_state[cached]
+        return self._restored_state or "not_run"
 
     @property
     def icon(self) -> str:
@@ -1003,7 +1063,6 @@ class CandyWashLastCheckUpSensor(CandyBaseSensor):
     """Timestamp of the last completed automatic diagnostic."""
 
     _attr_translation_key = "wash_last_checkup"
-    _attr_name = "Last check-up"
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
@@ -1037,7 +1096,6 @@ class CandyWashPurchaseDateSensor(CandyBaseSensor):
     """Purchase date of the appliance, as reported by the cloud API."""
 
     _attr_translation_key = "wash_purchase_date"
-    _attr_name = "Purchase date"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def device_name(self) -> str:
@@ -1074,7 +1132,6 @@ class CandyWashTotalCyclesSensor(CandyBaseSensor, RestoreSensor):
     """Total number of wash cycles completed by the washing machine."""
 
     _attr_translation_key = "wash_total_cycles"
-    _attr_name = "Total wash cycles"
     _restored_cycles: int | None = None
     _attr_state_class = SensorStateClass.TOTAL_INCREASING
 
@@ -1113,12 +1170,66 @@ class CandyWashTotalCyclesSensor(CandyBaseSensor, RestoreSensor):
         return "mdi:counter"
 
 
+class CandyWashTotalDryingCyclesSensor(CandyBaseSensor, RestoreSensor):
+    """Total number of drying cycles completed by the washer-dryer."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "wash_dry_total_cycles"
+    _restored_cycles: int | None = None
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if (last := await self.async_get_last_sensor_data()) is not None:
+            with contextlib.suppress(TypeError, ValueError):
+                self._restored_cycles = int(str(last.native_value))
+
+    @property
+    def available(self) -> bool:
+        return super().available or self._restored_cycles is not None
+
+    def device_name(self) -> str:
+        return wash_device_name(self.config_entry)
+
+    def suggested_area(self) -> str:
+        return SUGGESTED_AREA_BATHROOM
+
+    @property
+    def entity_category(self) -> EntityCategory:
+        return EntityCategory.DIAGNOSTIC
+
+    @property
+    def unique_id(self) -> str:
+        return UNIQUE_ID_WASH_DRY_TOTAL_CYCLES.format(self.config_id)
+
+    @property
+    def native_value(self) -> StateType:
+        if self.coordinator.data is not None:
+            return cast(
+                WashingMachineStatistics, self.coordinator.data
+            ).total_drying_cycles
+        return self._restored_cycles
+
+    @property
+    def icon(self) -> str:
+        return "mdi:tumble-dryer"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        if self.coordinator.data is not None:
+            stats = cast(WashingMachineStatistics, self.coordinator.data)
+            return {
+                "cotton_cycles": stats.drying_cotton_cycles,
+                "synthetic_cycles": stats.drying_synthetic_cycles,
+            }
+        return {}
+
+
 class CandyWashMaintFullCheckupSensor(CandyBaseSensor, RestoreSensor):
     """Cycles remaining until the next Full Check-up is due."""
 
     _attr_has_entity_name = True
     _attr_translation_key = "wash_maint_full_checkup"
-    _attr_name = "Check-up maintenance remaining cycles"
     _attr_state_class = SensorStateClass.MEASUREMENT
     _restored_value: int | None = None
 
@@ -1164,7 +1275,6 @@ class CandyWashMaintLimescaleSensor(CandyBaseSensor, RestoreSensor):
 
     _attr_has_entity_name = True
     _attr_translation_key = "wash_maint_limescale"
-    _attr_name = "Limescale maintenance remaining cycles"
     _attr_state_class = SensorStateClass.MEASUREMENT
     _restored_value: int | None = None
 
@@ -1212,7 +1322,6 @@ class CandyWashMaintFilterSensor(CandyBaseSensor, RestoreSensor):
 
     _attr_has_entity_name = True
     _attr_translation_key = "wash_maint_filter"
-    _attr_name = "Filter maintenance remaining cycles"
     _attr_state_class = SensorStateClass.MEASUREMENT
     _restored_value: int | None = None
 
@@ -1257,7 +1366,6 @@ class CandyWashEstimatedDurationSensor(CandyBaseSensor):
     """Estimated cycle duration based on the selected program and soil level."""
 
     _attr_translation_key = "wash_estimated_duration"
-    _attr_name = "Estimated cycle duration"
 
     def __init__(
         self,
@@ -1508,7 +1616,6 @@ class CandyWashScheduledStartSensor(CandyBaseSensor):
     """Scheduled start: now + delay. Only available when delay > 0 and machine is idle."""
 
     _attr_translation_key = "wash_scheduled_start"
-    _attr_name = "Wash scheduled start"
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -1568,7 +1675,6 @@ class CandyWashScheduledFinishSensor(CandyBaseSensor):
     """Scheduled finish: now + remaining (RUNNING/PAUSED) or now + delay + duration (IDLE)."""
 
     _attr_translation_key = "wash_scheduled_finish"
-    _attr_name = "Wash scheduled finish"
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -1752,7 +1858,6 @@ class CandyWashLiquidDetergentSensor(_CandyWashProgramAttributeSensor):
     """Suggested liquid detergent dose for the selected program (1–4 scale)."""
 
     _attr_translation_key = "wash_liquid_detergent"
-    _attr_name = "Wash liquid detergent dose"
     _attr_icon = "mdi:bottle-tonic"
 
     @property
@@ -1771,7 +1876,6 @@ class CandyWashPowderDetergentSensor(_CandyWashProgramAttributeSensor):
     """Suggested powder detergent dose for the selected program (1–4 scale)."""
 
     _attr_translation_key = "wash_powder_detergent"
-    _attr_name = "Wash powder detergent dose"
     _attr_icon = "mdi:shaker-outline"
 
     @property
@@ -1790,7 +1894,6 @@ class CandyWashCycleCapacitySensor(_CandyWashProgramAttributeSensor):
     """Maximum recommended load in kg for the selected program."""
 
     _attr_translation_key = "wash_cycle_capacity"
-    _attr_name = "Wash max cycle capacity"
     _attr_icon = "mdi:weight-kilogram"
 
     @property
@@ -2104,7 +2207,7 @@ class CandyTumbleDelaySensor(CandyBaseSensor):
 
 class CandyOvenSensor(CandyBaseSensor):
     _attr_translation_key = "oven"
-    _attr_name = "Oven"
+    _attr_name = None
 
     def device_name(self) -> str:
         return DEVICE_NAME_OVEN
@@ -2145,7 +2248,6 @@ class CandyOvenSensor(CandyBaseSensor):
 
 class CandyOvenProgramSensor(CandyBaseSensor):
     _attr_translation_key = "oven_program"
-    _attr_name = "Oven program"
 
     def device_name(self) -> str:
         return DEVICE_NAME_OVEN
@@ -2174,7 +2276,6 @@ class CandyOvenProgramSensor(CandyBaseSensor):
 
 class CandyOvenTempSensor(CandyBaseSensor):
     _attr_translation_key = "oven_temperature"
-    _attr_name = "Oven temperature"
 
     def device_name(self) -> str:
         return DEVICE_NAME_OVEN
@@ -2205,16 +2306,20 @@ class CandyOvenTempSensor(CandyBaseSensor):
 
 
 # While waiting for a delayed start RemTime is a placeholder, not the cycle time
-_DISHWASHER_NOT_WASHING = [
-    DishwasherState.IDLE,
-    DishwasherState.FINISHED,
-    DishwasherState.DELAYED_START,
-]
+_DISHWASHER_NOT_WASHING = {
+    MachineState.IDLE,
+    MachineState.FINISHED,
+    MachineState.FINISHED1,
+    MachineState.FINISHED2,
+    MachineState.DELAYED_START,
+    MachineState.OFF,
+}
 
 
 class CandyDishwasherSensor(CandyBaseSensor):
+    _attr_has_entity_name = True
+    _attr_name = None
     _attr_translation_key = "dishwasher"
-    _attr_name = "Dishwasher"
 
     def device_name(self) -> str:
         return DEVICE_NAME_DISHWASHER
@@ -2228,6 +2333,10 @@ class CandyDishwasherSensor(CandyBaseSensor):
 
     @property
     def native_value(self) -> StateType:
+        if self.hass.data[DOMAIN][self.config_id].get(DATA_KEY_WRITE_PENDING, 0):
+            return "Sending command"
+        if self.coordinator.data is None:
+            return None
         status = cast(DishwasherStatus, self.coordinator.data)
         return str(status.machine_state)
 
@@ -2237,6 +2346,8 @@ class CandyDishwasherSensor(CandyBaseSensor):
 
     @property
     def extra_state_attributes(self) -> Mapping[str, Any]:
+        if self.coordinator.data is None:
+            return {}
         status = cast(DishwasherStatus, self.coordinator.data)
 
         attributes = {
@@ -2254,6 +2365,9 @@ class CandyDishwasherSensor(CandyBaseSensor):
         if status.door_open_allowed is not None:
             attributes["door_open_allowed"] = status.door_open_allowed
 
+        if status.delayed_start_minutes is not None:
+            attributes["delayed_start_minutes"] = status.delayed_start_minutes
+
         if status.delayed_start_hours is not None:
             attributes["delayed_start_hours"] = status.delayed_start_hours
 
@@ -2261,8 +2375,8 @@ class CandyDishwasherSensor(CandyBaseSensor):
 
 
 class CandyDishwasherProgramSensor(CandyBaseSensor):
+    _attr_has_entity_name = True
     _attr_translation_key = "dishwasher_program"
-    _attr_name = "Dishwasher program"
 
     def device_name(self) -> str:
         return DEVICE_NAME_DISHWASHER
@@ -2276,20 +2390,121 @@ class CandyDishwasherProgramSensor(CandyBaseSensor):
 
     @property
     def native_value(self) -> StateType:
+        if self.coordinator.data is None:
+            return None
         status = cast(DishwasherStatus, self.coordinator.data)
-        return status.program
+        lang = self.config_entry.data.get(
+            CONF_KEY_PROGRAM_LANGUAGE, self.hass.config.language
+        )
+        return resolve_dishwasher_program_name(status.program, lang)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        status = cast(DishwasherStatus, self.coordinator.data)
+        lang = self.config_entry.data.get(
+            CONF_KEY_PROGRAM_LANGUAGE, self.hass.config.language
+        )
+        desc = resolve_dishwasher_program_description(status.program, lang)
+        attrs: dict[str, Any] = {
+            "raw_program": status.program,
+        }
+        if desc is not None:
+            attrs["description"] = desc
+        return attrs
 
     @property
     def icon(self) -> str:
         return "mdi:glass-wine"
 
 
-class CandyDishwasherErrorSensor(CandyBaseSensor):
+class CandyDishwasherProgramDescriptionSensor(CandyBaseSensor):
+    """Read-only sensor showing description of selected or running dishwasher program."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "dishwasher_program_description"
+
+    def device_name(self) -> str:
+        return DEVICE_NAME_DISHWASHER
+
+    def suggested_area(self) -> str:
+        return SUGGESTED_AREA_KITCHEN
+
+    @property
+    def unique_id(self) -> str:
+        return UNIQUE_ID_DISHWASHER_PROGRAM_DESCRIPTION.format(self.config_id)
+
+    @property
+    def native_value(self) -> str | None:
+        if self.coordinator.data is None:
+            return None
+        status = cast(DishwasherStatus, self.coordinator.data)
+        lang = self.config_entry.data.get(
+            CONF_KEY_PROGRAM_LANGUAGE, self.hass.config.language
+        )
+        if status.running:
+            return resolve_dishwasher_program_description(status.program, lang)
+
+        registry = er.async_get(self.hass)
+        select_uid = UNIQUE_ID_DISHWASHER_PROGRAM_SELECT.format(self.config_id)
+        select_eid = registry.async_get_entity_id("select", DOMAIN, select_uid)
+        selected_option: str | None = None
+        if select_eid is not None:
+            select_state = self.hass.states.get(select_eid)
+            if select_state is not None and select_state.state not in (
+                "unknown",
+                "unavailable",
+                DISHWASHER_PROGRAM_PANEL,
+            ):
+                selected_option = select_state.state
+
+        if selected_option is not None:
+            desc = resolve_dishwasher_program_description(selected_option, lang)
+            if desc is not None:
+                return desc
+
+        return resolve_dishwasher_program_description(status.program, lang)
+
+    @property
+    def icon(self) -> str:
+        return "mdi:information-outline"
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        registry = er.async_get(self.hass)
+        target_uid = UNIQUE_ID_DISHWASHER_PROGRAM_SELECT.format(self.config_id)
+
+        @callback
+        def _on_state_changed(event: Any) -> None:
+            entity_id: str = event.data.get("entity_id", "")
+            if not entity_id.startswith("select."):
+                return
+            entry = registry.async_get(entity_id)
+            if entry is not None and entry.config_entry_id == self.config_id:
+                if entry.unique_id == target_uid:
+                    self.async_write_ha_state()
+
+        self.async_on_remove(
+            self.hass.bus.async_listen(EVENT_STATE_CHANGED, _on_state_changed)
+        )
+
+
+class CandyDishwasherErrorSensor(CandyBaseSensor, RestoreSensor):
     """Error code reported by the dishwasher (E0 = no error)."""
 
+    _attr_has_entity_name = True
     _attr_translation_key = "dishwasher_error_code"
-    _attr_name = "Dishwasher error code"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _restored_state: str | None = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if (last := await self.async_get_last_sensor_data()) is not None:
+            if isinstance(last.native_value, str):
+                self._restored_state = last.native_value
+
+    @property
+    def available(self) -> bool:
+        return super().available or self._restored_state is not None
 
     def device_name(self) -> str:
         return DEVICE_NAME_DISHWASHER
@@ -2303,7 +2518,27 @@ class CandyDishwasherErrorSensor(CandyBaseSensor):
 
     @property
     def native_value(self) -> StateType:
-        return cast(DishwasherStatus, self.coordinator.data).error_code
+        if self.coordinator.data is not None:
+            status = cast(DishwasherStatus, self.coordinator.data)
+            if status.error_code is not None:
+                return status.error_code
+        return self._restored_state if self._restored_state is not None else "E0"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        val = self.native_value
+        if val is not None and str(val) not in ("0", "E0", "None"):
+            raw = str(val).upper().lstrip("E")
+            if raw.isdigit():
+                code_num = int(raw)
+                if code_num > 0:
+                    lang = self.config_entry.data.get(
+                        CONF_KEY_PROGRAM_LANGUAGE, self.hass.config.language
+                    )
+                    notif = get_dishwasher_error_notification_strings(code_num, lang)
+                    if notif is not None:
+                        return {"description": notif[1].split("\n")[0].strip()}
+        return {}
 
     @property
     def icon(self) -> str:
@@ -2311,8 +2546,9 @@ class CandyDishwasherErrorSensor(CandyBaseSensor):
 
 
 class CandyDishwasherRemainingTimeSensor(CandyBaseSensor):
+    _attr_has_entity_name = True
     _attr_translation_key = "dishwasher_remaining_time"
-    _attr_name = "Dishwasher remaining time"
+    _attr_icon = "mdi:progress-clock"
 
     def device_name(self) -> str:
         return DEVICE_NAME_DISHWASHER
@@ -2326,6 +2562,8 @@ class CandyDishwasherRemainingTimeSensor(CandyBaseSensor):
 
     @property
     def native_value(self) -> StateType:
+        if self.coordinator.data is None:
+            return None
         status = cast(DishwasherStatus, self.coordinator.data)
         if status.machine_state in _DISHWASHER_NOT_WASHING:
             return 0
@@ -2339,9 +2577,316 @@ class CandyDishwasherRemainingTimeSensor(CandyBaseSensor):
     def device_class(self) -> SensorDeviceClass:
         return SensorDeviceClass.DURATION
 
+
+class CandyDishwasherCycleStatusSensor(CandyBaseSensor):
+    _attr_has_entity_name = True
+    _attr_translation_key = "dishwasher_cycle_status"
+    _attr_icon = "mdi:progress-clock"
+
+    def device_name(self) -> str:
+        return DEVICE_NAME_DISHWASHER
+
+    def suggested_area(self) -> str:
+        return SUGGESTED_AREA_KITCHEN
+
+    @property
+    def unique_id(self) -> str:
+        return UNIQUE_ID_DISHWASHER_CYCLE_STATUS.format(self.config_id)
+
+    @property
+    def native_value(self) -> StateType:
+        if self.coordinator.data is None:
+            return None
+        status = cast(DishwasherStatus, self.coordinator.data)
+        if status.program_phase is None:
+            return None
+        return str(status.program_phase)
+
+
+class CandyDishwasherWaterHardnessSensor(CandyBaseSensor):
+    _attr_has_entity_name = True
+    _attr_translation_key = "dishwasher_water_hardness"
+    _attr_icon = "mdi:water-opacity"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def device_name(self) -> str:
+        return DEVICE_NAME_DISHWASHER
+
+    def suggested_area(self) -> str:
+        return SUGGESTED_AREA_KITCHEN
+
+    @property
+    def unique_id(self) -> str:
+        return UNIQUE_ID_DISHWASHER_WATER_HARDNESS.format(self.config_id)
+
+    @property
+    def native_value(self) -> StateType:
+        if self.coordinator.data is None:
+            return None
+        status = cast(DishwasherStatus, self.coordinator.data)
+        return status.water_hardness
+
+
+class CandyDishwasherBuzzerSensor(CandyBaseSensor):
+    _attr_has_entity_name = True
+    _attr_translation_key = "dishwasher_buzzer"
+    _attr_icon = "mdi:volume-high"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def device_name(self) -> str:
+        return DEVICE_NAME_DISHWASHER
+
+    def suggested_area(self) -> str:
+        return SUGGESTED_AREA_KITCHEN
+
+    @property
+    def unique_id(self) -> str:
+        return UNIQUE_ID_DISHWASHER_BUZZER.format(self.config_id)
+
+    @property
+    def native_value(self) -> StateType:
+        if self.coordinator.data is None:
+            return None
+        status = cast(DishwasherStatus, self.coordinator.data)
+        return status.buzzer_level
+
+
+class CandyDishwasherLifetimeCyclesSensor(CandyBaseSensor, RestoreSensor):
+    _attr_has_entity_name = True
+    _attr_translation_key = "dishwasher_lifetime_cycles"
+    _attr_icon = "mdi:counter"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _restored_cycles: int | None = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if (last := await self.async_get_last_sensor_data()) is not None:
+            with contextlib.suppress(TypeError, ValueError):
+                self._restored_cycles = int(str(last.native_value))
+
+    @property
+    def available(self) -> bool:
+        return super().available or self._restored_cycles is not None
+
+    def device_name(self) -> str:
+        return DEVICE_NAME_DISHWASHER
+
+    def suggested_area(self) -> str:
+        return SUGGESTED_AREA_KITCHEN
+
+    @property
+    def unique_id(self) -> str:
+        return UNIQUE_ID_DISHWASHER_LIFETIME_CYCLES.format(self.config_id)
+
+    @property
+    def native_value(self) -> StateType:
+        if self.coordinator.data is not None:
+            status = cast(DishwasherStatus, self.coordinator.data)
+            if status.last_cycle_counter is not None:
+                return status.last_cycle_counter
+        return self._restored_cycles
+
+
+class CandyDishwasherTotalCyclesSensor(CandyBaseSensor, RestoreSensor):
+    """Cumulative total cycles completed by the dishwasher."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "dishwasher_total_cycles"
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _restored_cycles: int | None = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if (last := await self.async_get_last_sensor_data()) is not None:
+            with contextlib.suppress(TypeError, ValueError):
+                self._restored_cycles = int(str(last.native_value))
+
+    @property
+    def available(self) -> bool:
+        return super().available or self._restored_cycles is not None
+
+    def device_name(self) -> str:
+        return DEVICE_NAME_DISHWASHER
+
+    def suggested_area(self) -> str:
+        return SUGGESTED_AREA_KITCHEN
+
+    @property
+    def entity_category(self) -> EntityCategory:
+        return EntityCategory.DIAGNOSTIC
+
+    @property
+    def unique_id(self) -> str:
+        return UNIQUE_ID_DISHWASHER_TOTAL_CYCLES.format(self.config_id)
+
+    @property
+    def native_value(self) -> StateType:
+        if self.coordinator.data is not None:
+            return cast(DishwasherStatistics, self.coordinator.data).total_cycles
+        return self._restored_cycles
+
     @property
     def icon(self) -> str:
-        return "mdi:progress-clock"
+        return "mdi:counter"
+
+
+class CandyDishwasherMaintFullCheckupSensor(CandyBaseSensor, RestoreSensor):
+    """Cycles remaining until the next diagnostic check-up is recommended."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "dishwasher_maint_full_checkup"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _restored_value: int | None = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if (last := await self.async_get_last_sensor_data()) is not None:
+            with contextlib.suppress(TypeError, ValueError):
+                self._restored_value = int(str(last.native_value))
+
+    @property
+    def available(self) -> bool:
+        return super().available or self._restored_value is not None
+
+    def device_name(self) -> str:
+        return DEVICE_NAME_DISHWASHER
+
+    def suggested_area(self) -> str:
+        return SUGGESTED_AREA_KITCHEN
+
+    @property
+    def entity_category(self) -> EntityCategory:
+        return EntityCategory.DIAGNOSTIC
+
+    @property
+    def unique_id(self) -> str:
+        return UNIQUE_ID_DISHWASHER_MAINT_FULL_CHECKUP.format(self.config_id)
+
+    @property
+    def native_value(self) -> StateType:
+        if self.coordinator.data is not None:
+            total = cast(DishwasherStatistics, self.coordinator.data).total_cycles
+            last = self.config_entry.data.get(CONF_KEY_MAINTENANCE_LAST_FULL_CHECKUP, 0)
+            return cycles_remaining(total, last, MAINTENANCE_FULL_CHECKUP_THRESHOLD)
+        return self._restored_value
+
+    @property
+    def icon(self) -> str:
+        return "mdi:dishwasher-alert"
+
+
+class CandyDishwasherMaintLimescaleSensor(CandyBaseSensor, RestoreSensor):
+    """Cycles remaining until the next descale is due."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "dishwasher_maint_limescale"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _restored_value: int | None = None
+
+    def __init__(
+        self,
+        coordinator: DataUpdateCoordinator,
+        config_entry: ConfigEntry,
+        device_coordinator: DataUpdateCoordinator,
+    ) -> None:
+        super().__init__(coordinator, config_entry)
+        self._device_coordinator = device_coordinator
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if (last := await self.async_get_last_sensor_data()) is not None:
+            with contextlib.suppress(TypeError, ValueError):
+                self._restored_value = int(str(last.native_value))
+
+    @property
+    def available(self) -> bool:
+        return super().available or self._restored_value is not None
+
+    def device_name(self) -> str:
+        return DEVICE_NAME_DISHWASHER
+
+    def suggested_area(self) -> str:
+        return SUGGESTED_AREA_KITCHEN
+
+    @property
+    def entity_category(self) -> EntityCategory:
+        return EntityCategory.DIAGNOSTIC
+
+    @property
+    def unique_id(self) -> str:
+        return UNIQUE_ID_DISHWASHER_MAINT_LIMESCALE.format(self.config_id)
+
+    @property
+    def native_value(self) -> StateType:
+        if self.coordinator.data is not None:
+            total = cast(DishwasherStatistics, self.coordinator.data).total_cycles
+            last = self.config_entry.data.get(CONF_KEY_MAINTENANCE_LAST_LIMESCALE, 0)
+            status = self._device_coordinator.data
+            hardness = getattr(status, "water_hardness", None)
+            interface_type = self.config_entry.data.get(CONF_KEY_INTERFACE_TYPE, "")
+            if is_dishwasher_digit_or_smooth_interface(interface_type):
+                thresholds = DISHWASHER_HARDNESS_THRESHOLDS_SMOOTH
+            else:
+                thresholds = DISHWASHER_HARDNESS_THRESHOLDS_LED
+            if hardness is None or hardness < 0 or hardness >= len(thresholds):
+                hardness = self.config_entry.data.get(CONF_KEY_WATER_HARDNESS, 2)
+            if hardness >= len(thresholds):
+                hardness = len(thresholds) - 1
+            threshold = thresholds[hardness]
+            return cycles_remaining(total, last, threshold)
+        return self._restored_value
+
+    @property
+    def icon(self) -> str:
+        return "mdi:water-alert"
+
+
+class CandyDishwasherMaintFilterSensor(CandyBaseSensor, RestoreSensor):
+    """Cycles remaining until the next filter clean is due."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "dishwasher_maint_filter"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _restored_value: int | None = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if (last := await self.async_get_last_sensor_data()) is not None:
+            with contextlib.suppress(TypeError, ValueError):
+                self._restored_value = int(str(last.native_value))
+
+    @property
+    def available(self) -> bool:
+        return super().available or self._restored_value is not None
+
+    def device_name(self) -> str:
+        return DEVICE_NAME_DISHWASHER
+
+    def suggested_area(self) -> str:
+        return SUGGESTED_AREA_KITCHEN
+
+    @property
+    def entity_category(self) -> EntityCategory:
+        return EntityCategory.DIAGNOSTIC
+
+    @property
+    def unique_id(self) -> str:
+        return UNIQUE_ID_DISHWASHER_MAINT_FILTER.format(self.config_id)
+
+    @property
+    def native_value(self) -> StateType:
+        if self.coordinator.data is not None:
+            total = cast(DishwasherStatistics, self.coordinator.data).total_cycles
+            last = self.config_entry.data.get(CONF_KEY_MAINTENANCE_LAST_FILTER, 0)
+            return cycles_remaining(
+                total, last, DISHWASHER_MAINTENANCE_FILTER_THRESHOLD
+            )
+        return self._restored_value
+
+    @property
+    def icon(self) -> str:
+        return "mdi:filter-check"
 
 
 class CandyWineCoolerSensor(CandyBaseSensor):
@@ -2351,9 +2896,8 @@ class CandyWineCoolerSensor(CandyBaseSensor):
     def suggested_area(self) -> str:
         return SUGGESTED_AREA_KITCHEN
 
-    @property
-    def name(self) -> str:
-        return self.device_name()
+    _attr_translation_key = "wine_cooler"
+    _attr_name = None
 
     @property
     def unique_id(self) -> str:
@@ -2392,9 +2936,7 @@ class CandyWineCoolerProgramSensor(CandyBaseSensor):
     def suggested_area(self) -> str:
         return SUGGESTED_AREA_KITCHEN
 
-    @property
-    def name(self) -> str:
-        return "Wine cooler program"
+    _attr_translation_key = "wine_cooler_program"
 
     @property
     def unique_id(self) -> str:
@@ -2417,9 +2959,7 @@ class CandyWineCoolerTempSensor(CandyBaseSensor):
     def suggested_area(self) -> str:
         return SUGGESTED_AREA_KITCHEN
 
-    @property
-    def name(self) -> str:
-        return "Wine cooler target temperature"
+    _attr_translation_key = "wine_cooler_temperature"
 
     @property
     def unique_id(self) -> str:
@@ -2454,9 +2994,7 @@ class CandyWineCoolerLightSensor(CandyBaseSensor):
     def suggested_area(self) -> str:
         return SUGGESTED_AREA_KITCHEN
 
-    @property
-    def name(self) -> str:
-        return "Wine cooler light"
+    _attr_translation_key = "wine_cooler_light"
 
     @property
     def unique_id(self) -> str:
@@ -2484,9 +3022,7 @@ class CandyWineCoolerErrorSensor(CandyBaseSensor):
     def entity_category(self) -> EntityCategory:
         return EntityCategory.DIAGNOSTIC
 
-    @property
-    def name(self) -> str:
-        return "Wine cooler error code"
+    _attr_translation_key = "wine_cooler_error_code"
 
     @property
     def unique_id(self) -> str:
@@ -2509,9 +3045,7 @@ class CandyWineCoolerTempDownSensor(CandyBaseSensor):
     def suggested_area(self) -> str:
         return SUGGESTED_AREA_KITCHEN
 
-    @property
-    def name(self) -> str:
-        return "Wine cooler lower zone target temperature"
+    _attr_translation_key = "wine_cooler_lower_temperature"
 
     @property
     def unique_id(self) -> str:
@@ -2546,9 +3080,7 @@ class CandyWineCoolerProgramDownSensor(CandyBaseSensor):
     def suggested_area(self) -> str:
         return SUGGESTED_AREA_KITCHEN
 
-    @property
-    def name(self) -> str:
-        return "Wine cooler lower zone program"
+    _attr_translation_key = "wine_cooler_lower_program"
 
     @property
     def unique_id(self) -> str:

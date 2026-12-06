@@ -2,7 +2,7 @@
 """
 Candy Simply-Fi Diagnostic & Telemetry Dissection Tool
 
-Version: 2.0.0
+Version: 2.1.0
 Original concept & XOR decryption by Melvin Groenendaal (Python Port)
 Overhauled and expanded for the Home Assistant Candy Integration Team (@bigmoby and @auanasgheps).
 """
@@ -15,7 +15,11 @@ import sys
 import time
 from typing import Any
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
+
+# Mandatory settling delay between http-prepareStatistics.json and http-getStatistics.json
+# Grounded in APK StatisticsManager.PREPARATION_INTERVAL_SECONDS = 15
+STATISTICS_PREPARATION_DELAY: float = 15.0
 
 # ---------------------------------------------------------------------------
 # Cryptographic Signatures (Known-Plaintexts)
@@ -455,6 +459,10 @@ def fetch_statistics_json(
     except Exception:
         # DualTech and older appliances do not support prepareStatistics; proceed to getStatistics
         pass
+    else:
+        # Mandatory 15s settling window while MCU compiles EEPROM counters into RAM
+        # Grounded in APK StatisticsManager.PREPARATION_INTERVAL_SECONDS = 15
+        time.sleep(STATISTICS_PREPARATION_DELAY)
 
     # Step 2: Fetch populated statistics counters
     raw_bytes = fetch_endpoint_payload(device_ip, port, "getStatistics", query, timeout_sec)
@@ -467,6 +475,33 @@ def fetch_statistics_json(
         return json.loads(text)
     except json.JSONDecodeError as exc:
         raise CandyProtocolError(f"Invalid JSON in statistics response: {exc}") from exc
+
+
+def fetch_new_statistics_json(
+    device_ip: str, port: int, key: str, use_encryption: bool, timeout_sec: int
+) -> dict[str, Any]:
+    """Fetch cycle statistics via modern GetStat=1 command on /http-write.json (Smart Pro, H-WASH 300, X-Care)."""
+    resp_text = send_write_command_payload(
+        device_ip, port, key, use_encryption, "GetStat=1", timeout_sec
+    )
+    if not resp_text:
+        raise CandyProtocolError("Empty statistics payload returned from GetStat=1")
+
+    if use_encryption and key and not (resp_text.startswith("{") and resp_text.endswith("}")):
+        try:
+            raw_bytes = bytes.fromhex(resp_text)
+            decrypted = xor_decrypt_bytes(raw_bytes, key)
+            resp_text = decrypted.decode("utf-8", errors="replace").strip().strip("\x00").strip()
+        except ValueError as exc:
+            raise CandyProtocolError(f"Failed to hex-decode GetStat=1 response: {exc}") from exc
+
+    try:
+        data = json.loads(resp_text)
+        if isinstance(data, dict) and "statusCounters" in data:
+            return data
+        raise CandyProtocolError(f"Unexpected response structure from GetStat=1: {data}")
+    except json.JSONDecodeError as exc:
+        raise CandyProtocolError(f"Invalid JSON in GetStat=1 response: {exc}") from exc
 
 
 def send_write_command_payload(
@@ -1239,9 +1274,42 @@ def run_stats(device_ip: str, port: int, key: str, timeout_sec: int) -> None:
     print_header(sys.stdout)
     _, resolved_key, use_enc = fetch_or_discover_telemetry(device_ip, port, key, timeout_sec)
     time.sleep(1.0)
-    print("Executing statistics handshake (prepareStatistics -> getStatistics)...")
-    stats = fetch_statistics_json(device_ip, port, resolved_key, use_enc, timeout_sec)
+    print("Executing statistics query (probing legacy handshake with 15s settling delay, then GetStat=1)...")
+    try:
+        stats = fetch_statistics_json(device_ip, port, resolved_key, use_enc, timeout_sec)
+        print("Protocol: Legacy Handshake (prepareStatistics -> getStatistics)")
+    except Exception as err:
+        print(f"Legacy statistics handshake failed: {err}. Probing GetStat=1 over /http-write.json...")
+        stats = fetch_new_statistics_json(device_ip, port, resolved_key, use_enc, timeout_sec)
+        print("Protocol: Modern Write (GetStat=1)")
     print(json.dumps(stats, indent=2))
+
+    if "statusCounters" in stats:
+        counters = stats["statusCounters"]
+        print("-" * 78)
+        if not counters:
+            print("Summary: statusCounters dictionary is empty (unit has 0 completed cycles or counters not accumulated).")
+        else:
+            s_counters = {
+                k: int(v)
+                for k, v in counters.items()
+                if k.startswith("s") and k[1:].isdigit() and str(v).isdigit()
+            }
+            if s_counters:
+                prog_total = sum(v for k, v in s_counters.items() if 1 <= int(k[1:]) <= 21)
+                temp_total = sum(v for k, v in s_counters.items() if k in ("s22", "s23", "s24"))
+                print(f"Summary: Dishwasher Program Cycles: {prog_total} total (Program buckets: s1..s21)")
+                if temp_total:
+                    print(
+                        f"         Temperature Buckets: {temp_total} total "
+                        f"(s22=0-30°C: {s_counters.get('s22', 0)}, "
+                        f"s23=40°C: {s_counters.get('s23', 0)}, "
+                        f"s24=60-90°C: {s_counters.get('s24', 0)})"
+                    )
+            else:
+                prog_total = sum(int(v) for v in counters.values() if str(v).isdigit())
+                print(f"Summary: Total Program Cycles: {prog_total}")
+        print("-" * 78)
 
 
 def run_config(device_ip: str, port: int, key: str, timeout_sec: int) -> None:
@@ -1272,12 +1340,15 @@ def run_diagnose(device_ip: str, port: int, key: str, sanitize: bool, timeout_se
     # Step 2: Statistics (Only if supported by family)
     stats_dict: dict[str, Any] = {}
     if family_key_supports_statistics(root_key):
-        print("[2/3] Probing cycle statistics...")
+        print("[2/3] Probing cycle statistics (with 15s preparation settling delay)...")
         time.sleep(1.0)
         try:
-            stats_dict = fetch_statistics_json(device_ip, port, resolved_key, use_enc, 3)
+            stats_dict = fetch_statistics_json(device_ip, port, resolved_key, use_enc, 5)
         except Exception:
-            stats_dict = {"status": "Statistics counters not available or not supported on this model"}
+            try:
+                stats_dict = fetch_new_statistics_json(device_ip, port, resolved_key, use_enc, 3)
+            except Exception:
+                stats_dict = {"status": "Statistics counters not available or not supported on this model"}
     else:
         stats_dict = {"status": "Not applicable for this appliance family"}
 

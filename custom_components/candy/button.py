@@ -21,19 +21,29 @@ from homeassistant.util import dt as dt_util
 
 from .client import (
     CandyClient,
+    DishwasherProgram,
     DownloadableProgram,
     TumbleDryerProgram,
     TumbleDryerStatus,
     WashingMachineStatistics,
     WashingMachineStatus,
     WashingMachineWashProgram,
+    get_dishwasher_command_builder,
     get_dryer_command_builder,
+    is_legacy_dishwasher,
+    is_open_door_supported,
     load_downloadable_programs,
+    parse_dish_programs,
     parse_dryer_programs,
     parse_wash_programs,
     resolve_downloadable_programs,
 )
-from .client.model import DishwasherStatus, MachineState, WashProgramState
+from .client.model import (
+    DishwasherStatistics,
+    DishwasherStatus,
+    MachineState,
+    WashProgramState,
+)
 from .const import (
     CHECKUP_SCHEDULE_EVERY_CYCLE,
     CHECKUP_SCHEDULE_WEEKLY,
@@ -57,6 +67,9 @@ from .const import (
     DATA_KEY_COORDINATOR,
     DATA_KEY_STATS_COORDINATOR,
     DATA_KEY_WRITE_PENDING,
+    DEFAULT_DISHWASHER_PROGRAMS,
+    DISHWASHER_PROGRAM_PANEL,
+    DISHWASHER_PROGRAMS,
     DOMAIN,
     DRY_LEVEL_TO_VALUE,
     DRY_TARGET_TO_VALUE,
@@ -66,6 +79,22 @@ from .const import (
     PROGRAM_TYPE_WASH_AND_DRY,
     RAPID_LEVEL_TO_VALUE,
     SOIL_LABELS_REVERSE,
+    UNIQUE_ID_DISHWASHER_AUTO_DOOR_SWITCH,
+    UNIQUE_ID_DISHWASHER_CHECKUP_BUTTON,
+    UNIQUE_ID_DISHWASHER_DELAY_NUMBER,
+    UNIQUE_ID_DISHWASHER_ECO_SWITCH,
+    UNIQUE_ID_DISHWASHER_EXTRA_DRY_SWITCH,
+    UNIQUE_ID_DISHWASHER_HALF_LOAD_SWITCH,
+    UNIQUE_ID_DISHWASHER_MAINT_FILTER_BUTTON,
+    UNIQUE_ID_DISHWASHER_MAINT_FULL_CHECKUP_BUTTON,
+    UNIQUE_ID_DISHWASHER_MAINT_LIMESCALE_BUTTON,
+    UNIQUE_ID_DISHWASHER_OPEN_DOOR_BUTTON,
+    UNIQUE_ID_DISHWASHER_PAUSE_BUTTON,
+    UNIQUE_ID_DISHWASHER_PROGRAM_SELECT,
+    UNIQUE_ID_DISHWASHER_RESUME_BUTTON,
+    UNIQUE_ID_DISHWASHER_START_BUTTON,
+    UNIQUE_ID_DISHWASHER_STOP_BUTTON,
+    UNIQUE_ID_DISHWASHER_THREE_IN_ONE_SWITCH,
     UNIQUE_ID_TUMBLE_ANTI_CREASE_BUTTON,
     UNIQUE_ID_TUMBLE_CHECKUP_BUTTON,
     UNIQUE_ID_TUMBLE_DELAY_NUMBER,
@@ -100,15 +129,17 @@ from .const import (
     UNIQUE_ID_WASH_TEMP_SELECT,
     WASH_OPTIONS,
 )
-from .dishwasher import dishwasher_buttons
 from .helpers import (
     command_settling_delay,
+    dishwasher_device_info,
     dry_target_value_for_interface,
     dryer_device_info,
+    find_dishwasher_program,
     is_dualtech,
     is_washer_dryer,
     localized_notification_text,
     remote_control_enabled,
+    restore_last_known_statistics,
     supports_remote_pause,
     wash_device_info,
 )
@@ -140,10 +171,79 @@ async def async_setup_entry(
     ]
     client: CandyClient = hass.data[DOMAIN][config_id][DATA_KEY_CLIENT]
 
-    # Dishwashers need no cloud data: remote start/stop only requires the local
-    # key, and the machine itself gates commands with its remote control switch.
     if isinstance(coordinator.data, DishwasherStatus):
-        async_add_entities(dishwasher_buttons(coordinator, config_entry, client))
+        dish_buttons: list[ButtonEntity] = []
+        if config_entry.data.get(CONF_KEY_MODE) == MODE_FULL_CONTROL:
+            raw_programs = config_entry.data.get(CONF_KEY_PROGRAMS, [])
+            dish_programs = (
+                parse_dish_programs(raw_programs)
+                if raw_programs
+                else parse_dish_programs(DEFAULT_DISHWASHER_PROGRAMS)
+            )
+            interface_type = config_entry.data.get(CONF_KEY_INTERFACE_TYPE, "")
+
+            dish_buttons.extend(
+                [
+                    CandyDishwasherStartButton(
+                        coordinator, config_entry, client, dish_programs
+                    ),
+                    CandyDishwasherStopButton(coordinator, config_entry, client),
+                    CandyDishwasherPauseButton(coordinator, config_entry, client),
+                    CandyDishwasherResumeButton(coordinator, config_entry, client),
+                ]
+            )
+            if not is_legacy_dishwasher(interface_type) and (
+                coordinator.data.r15 > 0 if coordinator.data else True
+            ):
+                dish_buttons.append(
+                    CandyDishwasherCheckUpButton(coordinator, config_entry, client)
+                )
+            if is_open_door_supported(interface_type):
+                dish_buttons.append(
+                    CandyDishwasherOpenDoorButton(coordinator, config_entry, client)
+                )
+
+        stats_coordinator = hass.data[DOMAIN][config_id].get(DATA_KEY_STATS_COORDINATOR)
+        if stats_coordinator is not None and config_entry.data.get(
+            CONF_KEY_MAINTENANCE_ENABLED
+        ):
+            dish_buttons.append(
+                DishwasherMaintResetButton(
+                    coordinator,
+                    config_entry,
+                    stats_coordinator,
+                    CONF_KEY_MAINTENANCE_LAST_FULL_CHECKUP,
+                    UNIQUE_ID_DISHWASHER_MAINT_FULL_CHECKUP_BUTTON,
+                    "dishwasher_maint_full_checkup_reset",
+                    "mdi:dishwasher-alert",
+                )
+            )
+            if config_entry.data.get(CONF_KEY_MAINTENANCE_LIMESCALE_ENABLED, True):
+                dish_buttons.append(
+                    DishwasherMaintResetButton(
+                        coordinator,
+                        config_entry,
+                        stats_coordinator,
+                        CONF_KEY_MAINTENANCE_LAST_LIMESCALE,
+                        UNIQUE_ID_DISHWASHER_MAINT_LIMESCALE_BUTTON,
+                        "dishwasher_maint_limescale_reset",
+                        "mdi:water-remove",
+                    )
+                )
+            if config_entry.data.get(CONF_KEY_MAINTENANCE_FILTER_ENABLED, True):
+                dish_buttons.append(
+                    DishwasherMaintResetButton(
+                        coordinator,
+                        config_entry,
+                        stats_coordinator,
+                        CONF_KEY_MAINTENANCE_LAST_FILTER,
+                        UNIQUE_ID_DISHWASHER_MAINT_FILTER_BUTTON,
+                        "dishwasher_maint_filter_reset",
+                        "mdi:filter-remove",
+                    )
+                )
+
+        async_add_entities(dish_buttons)
         return
 
     if config_entry.data.get(CONF_KEY_MODE) != MODE_FULL_CONTROL:
@@ -180,7 +280,7 @@ async def async_setup_entry(
     interface_type = config_entry.data.get(CONF_KEY_INTERFACE_TYPE, "")
     supports_pause = supports_remote_pause(interface_type)
 
-    buttons: list = [
+    buttons: list[ButtonEntity] = [
         WashStartButton(coordinator, config_entry, client, programs, nfc_entries),
         WashStopButton(coordinator, config_entry, client),
         WashGoodNightResumeButton(coordinator, config_entry, client),
@@ -193,7 +293,9 @@ async def async_setup_entry(
     has_maint = bool(config_entry.data.get(CONF_KEY_MAINTENANCE_ENABLED, False))
     has_checkup = bool(config_entry.data.get(CONF_KEY_CHECKUP_ENABLED, False))
     if has_maint or has_checkup:
-        maint_buttons: list = [WashFullCheckUpButton(coordinator, config_entry, client)]
+        maint_buttons: list[ButtonEntity] = [
+            WashFullCheckUpButton(coordinator, config_entry, client)
+        ]
         if has_maint:
             autoclean = next(
                 (p for p in programs if "autoclean" in p.name.lower()),
@@ -214,7 +316,6 @@ async def async_setup_entry(
                     stats_coordinator,
                     CONF_KEY_MAINTENANCE_LAST_FULL_CHECKUP,
                     UNIQUE_ID_WASH_MAINT_FULL_CHECKUP_BUTTON,
-                    "Check-up maintenance reset",
                     "wash_maint_full_checkup_reset",
                     "mdi:washing-machine-alert",
                 ),
@@ -227,7 +328,6 @@ async def async_setup_entry(
                         stats_coordinator,
                         CONF_KEY_MAINTENANCE_LAST_LIMESCALE,
                         UNIQUE_ID_WASH_MAINT_LIMESCALE_BUTTON,
-                        "Limescale maintenance reset",
                         "wash_maint_limescale_reset",
                         "mdi:water-remove",
                     )
@@ -240,7 +340,6 @@ async def async_setup_entry(
                         stats_coordinator,
                         CONF_KEY_MAINTENANCE_LAST_FILTER,
                         UNIQUE_ID_WASH_MAINT_FILTER_BUTTON,
-                        "Filter maintenance reset",
                         "wash_maint_filter_reset",
                         "mdi:filter-remove",
                     )
@@ -389,6 +488,8 @@ def _build_dualtech_stop_params(program: int) -> dict[str, int]:
 
 
 class CandyWashButtonBase(CoordinatorEntity, ButtonEntity):
+    _attr_has_entity_name = True
+
     def __init__(
         self,
         coordinator: DataUpdateCoordinator,
@@ -434,7 +535,6 @@ class CandyWashButtonBase(CoordinatorEntity, ButtonEntity):
 
 
 class WashStartButton(CandyWashButtonBase):
-    _attr_name = "Start wash"
     _attr_translation_key = "wash_start_button"
 
     def __init__(
@@ -621,7 +721,7 @@ class WashStartButton(CandyWashButtonBase):
         try:
             temp = (
                 int(temp_str)
-                if temp_str not in (None, "unavailable", "unknown")
+                if temp_str is not None and temp_str not in ("unavailable", "unknown")
                 else program.default_temperature
             )
         except (ValueError, TypeError):
@@ -630,7 +730,7 @@ class WashStartButton(CandyWashButtonBase):
         try:
             spin = (
                 int(spin_str)
-                if spin_str not in (None, "unavailable", "unknown")
+                if spin_str is not None and spin_str not in ("unavailable", "unknown")
                 else program.default_spin_speed
             )
         except (ValueError, TypeError):
@@ -640,7 +740,8 @@ class WashStartButton(CandyWashButtonBase):
             try:
                 soil = (
                     SOIL_LABELS_REVERSE[soil_str]
-                    if soil_str not in (None, "unavailable", "unknown")
+                    if soil_str is not None
+                    and soil_str not in ("unavailable", "unknown")
                     else program.default_soil_level
                 )
             except KeyError:
@@ -753,7 +854,6 @@ class WashMaintResetButton(CoordinatorEntity, ButtonEntity):
         stats_coordinator: DataUpdateCoordinator,
         conf_key: str,
         unique_id_template: str,
-        name: str,
         translation_key: str,
         icon: str,
     ) -> None:
@@ -763,9 +863,12 @@ class WashMaintResetButton(CoordinatorEntity, ButtonEntity):
         self._stats_coordinator = stats_coordinator
         self._conf_key = conf_key
         self._unique_id_template = unique_id_template
-        self._attr_name = name
         self._attr_translation_key = translation_key
         self._attr_icon = icon
+
+    @property
+    def available(self) -> bool:
+        return True
 
     @property
     def unique_id(self) -> str:
@@ -776,11 +879,71 @@ class WashMaintResetButton(CoordinatorEntity, ButtonEntity):
         return wash_device_info(self.config_entry)
 
     async def async_press(self) -> None:
-        total = 0
         if self._stats_coordinator.data is not None:
             total = cast(
                 WashingMachineStatistics, self._stats_coordinator.data
             ).total_cycles
+        else:
+            restored = restore_last_known_statistics(self.hass, self.config_id, False)
+            if restored is not None and restored.total_cycles > 0:
+                total = restored.total_cycles
+            else:
+                total = self.config_entry.data.get(self._conf_key, 0)
+        new_data = dict(self.config_entry.data)
+        new_data[self._conf_key] = total
+        self.hass.config_entries.async_update_entry(self.config_entry, data=new_data)
+        self._stats_coordinator.async_update_listeners()
+
+
+class DishwasherMaintResetButton(CoordinatorEntity, ButtonEntity):
+    """Reset a dishwasher maintenance counter to its full threshold."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_has_entity_name = True
+
+    def __init__(
+        self,
+        coordinator: DataUpdateCoordinator,
+        config_entry: ConfigEntry,
+        stats_coordinator: DataUpdateCoordinator,
+        conf_key: str,
+        unique_id_template: str,
+        translation_key: str,
+        icon: str,
+    ) -> None:
+        super().__init__(coordinator)
+        self.config_entry = config_entry
+        self.config_id = config_entry.entry_id
+        self._stats_coordinator = stats_coordinator
+        self._conf_key = conf_key
+        self._unique_id_template = unique_id_template
+        self._attr_translation_key = translation_key
+        self._attr_icon = icon
+
+    @property
+    def available(self) -> bool:
+        return True
+
+    @property
+    def unique_id(self) -> str:
+        return self._unique_id_template.format(self.config_id)
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        return dishwasher_device_info(self.config_entry)
+
+    async def async_press(self) -> None:
+        total = 0
+        if self._stats_coordinator.data is not None:
+            total = cast(
+                DishwasherStatistics, self._stats_coordinator.data
+            ).total_cycles
+        else:
+            restored = restore_last_known_statistics(self.hass, self.config_id, True)
+            if restored is not None:
+                total = restored.total_cycles
+            else:
+                total = self.config_entry.data.get(self._conf_key, 0)
         new_data = dict(self.config_entry.data)
         new_data[self._conf_key] = total
         self.hass.config_entries.async_update_entry(self.config_entry, data=new_data)
@@ -788,7 +951,6 @@ class WashMaintResetButton(CoordinatorEntity, ButtonEntity):
 
 
 class WashPauseButton(CandyWashButtonBase):
-    _attr_name = "Pause wash"
     _attr_translation_key = "wash_pause_button"
     _attr_icon = "mdi:pause-circle-outline"
 
@@ -808,7 +970,6 @@ class WashPauseButton(CandyWashButtonBase):
 
 
 class WashResumeButton(CandyWashButtonBase):
-    _attr_name = "Resume wash"
     _attr_translation_key = "wash_resume_button"
     _attr_icon = "mdi:play-circle-outline"
 
@@ -848,7 +1009,6 @@ class WashGoodNightResumeButton(CandyWashButtonBase):
 
 
 class WashStopButton(CandyWashButtonBase):
-    _attr_name = "Stop wash"
     _attr_translation_key = "wash_stop_button"
 
     @property
@@ -879,7 +1039,6 @@ class WashStopButton(CandyWashButtonBase):
 class WashFullCheckUpButton(CandyWashButtonBase):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_has_entity_name = True
-    _attr_name = "Full Check-up"
     _attr_translation_key = "wash_full_checkup"
     _attr_icon = "mdi:stethoscope"
 
@@ -916,7 +1075,6 @@ class WashFullCheckUpButton(CandyWashButtonBase):
 class WashLimescaleCleanButton(CandyWashButtonBase):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_has_entity_name = True
-    _attr_name = "Limescale Cleaning"
     _attr_translation_key = "wash_limescale_clean"
     _attr_icon = "mdi:water-remove"
 
@@ -1327,3 +1485,333 @@ class CandyDryerResetWarningsButton(CandyDryerButtonBase):
         )
         params = builder.build_reset_warnings()
         await self._send_command_and_refresh(urlencode(params, quote_via=quote))
+
+
+class CandyDishwasherButtonBase(CoordinatorEntity, ButtonEntity):
+    _attr_has_entity_name = True
+
+    def __init__(
+        self,
+        coordinator: DataUpdateCoordinator,
+        config_entry: ConfigEntry,
+        client: CandyClient,
+    ) -> None:
+        super().__init__(coordinator)
+        self.config_entry = config_entry
+        self.config_id = config_entry.entry_id
+        self._client = client
+
+    @property
+    def status(self) -> DishwasherStatus:
+        return cast(DishwasherStatus, self.coordinator.data)
+
+    @property
+    def available(self) -> bool:
+        return (
+            super().available
+            and self.hass.data[DOMAIN][self.config_id].get(DATA_KEY_WRITE_PENDING, 0)
+            == 0
+            and remote_control_enabled(self.coordinator.data)
+            and self.status.machine_state != MachineState.OFF
+        )
+
+    async def _send_command_and_refresh(self, query_string: str) -> None:
+        data = self.hass.data[DOMAIN][self.config_id]
+        data[DATA_KEY_WRITE_PENDING] = data.get(DATA_KEY_WRITE_PENDING, 0) + 1
+        self.coordinator.async_update_listeners()
+        interface_type = self.config_entry.data.get(CONF_KEY_INTERFACE_TYPE, "")
+        settling_delay = command_settling_delay(interface_type)
+        try:
+            await self._client.send_command(query_string)
+            await asyncio.sleep(settling_delay)
+        except Exception:
+            await asyncio.sleep(settling_delay)
+            raise
+        finally:
+            data[DATA_KEY_WRITE_PENDING] -= 1
+            if data[DATA_KEY_WRITE_PENDING] == 0:
+                await self.coordinator.async_request_refresh()
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        return dishwasher_device_info(self.config_entry)
+
+
+class CandyDishwasherStartButton(CandyDishwasherButtonBase):
+    _attr_translation_key = "dishwasher_start_button"
+    _attr_icon = "mdi:play-circle-outline"
+
+    def __init__(
+        self,
+        coordinator: DataUpdateCoordinator,
+        config_entry: ConfigEntry,
+        client: CandyClient,
+        programs: list[DishwasherProgram],
+    ) -> None:
+        super().__init__(coordinator, config_entry, client)
+        self._programs = programs
+
+    @property
+    def unique_id(self) -> str:
+        return UNIQUE_ID_DISHWASHER_START_BUTTON.format(self.config_id)
+
+    @property
+    def available(self) -> bool:
+        if not super().available:
+            return False
+        return not self.status.running and not self.status.door_open
+
+    async def async_press(self) -> None:
+        registry = er.async_get(self.hass)
+
+        def _get_select_state(unique_id_template: str) -> str | None:
+            entity_id = registry.async_get_entity_id(
+                "select", DOMAIN, unique_id_template.format(self.config_id)
+            )
+            if entity_id is None:
+                return None
+            state = self.hass.states.get(entity_id)
+            return (
+                state.state
+                if state and state.state not in ("unavailable", "unknown")
+                else None
+            )
+
+        def _get_number_state(unique_id_template: str) -> float:
+            entity_id = registry.async_get_entity_id(
+                "number", DOMAIN, unique_id_template.format(self.config_id)
+            )
+            if entity_id is None:
+                return 0.0
+            state = self.hass.states.get(entity_id)
+            try:
+                return (
+                    float(state.state)
+                    if state and state.state not in ("unavailable", "unknown")
+                    else 0.0
+                )
+            except (ValueError, TypeError):
+                return 0.0
+
+        def _get_switch_state(unique_id_template: str, default_val: bool) -> bool:
+            entity_id = registry.async_get_entity_id(
+                "switch", DOMAIN, unique_id_template.format(self.config_id)
+            )
+            if entity_id is None:
+                return default_val
+            state = self.hass.states.get(entity_id)
+            if state is None or state.state == "unknown":
+                return default_val
+            if state.state == "unavailable":
+                return False
+            return state.state == "on"
+
+        program_option = _get_select_state(UNIQUE_ID_DISHWASHER_PROGRAM_SELECT)
+        delay_minutes = int(_get_number_state(UNIQUE_ID_DISHWASHER_DELAY_NUMBER))
+        eco = _get_switch_state(UNIQUE_ID_DISHWASHER_ECO_SWITCH, self.status.eco_mode)
+        three_in_one = _get_switch_state(
+            UNIQUE_ID_DISHWASHER_THREE_IN_ONE_SWITCH, self.status.three_in_one
+        )
+        half_load = _get_switch_state(
+            UNIQUE_ID_DISHWASHER_HALF_LOAD_SWITCH, self.status.half_load
+        )
+        extra_dry = _get_switch_state(
+            UNIQUE_ID_DISHWASHER_EXTRA_DRY_SWITCH, self.status.extra_dry
+        )
+        open_door = _get_switch_state(
+            UNIQUE_ID_DISHWASHER_AUTO_DOOR_SWITCH,
+            bool(self.status.door_open_allowed),
+        )
+
+        interface_type = self.config_entry.data.get(CONF_KEY_INTERFACE_TYPE, "")
+        builder = get_dishwasher_command_builder(interface_type)
+        r15 = self.status.r15
+
+        lang = self.config_entry.data.get(
+            CONF_KEY_PROGRAM_LANGUAGE, self.hass.config.language
+        )
+        selected_prog: DishwasherProgram | None = None
+        if program_option and program_option != DISHWASHER_PROGRAM_PANEL:
+            selected_prog = find_dishwasher_program(
+                self._programs, program_option, lang
+            )
+
+        if selected_prog is not None:
+            program_code = str(selected_prog.cycle_id)
+            position = selected_prog.selector_position
+        elif program_option in DISHWASHER_PROGRAMS:
+            raw_code = DISHWASHER_PROGRAMS[program_option]
+            program_code = raw_code
+            pos_str = raw_code.lstrip("P").rstrip("+-")
+            position = int(pos_str) if pos_str.isdigit() else 1
+        else:
+            raw_code = self.status.program
+            program_code = raw_code
+            matched = find_dishwasher_program(self._programs, raw_code, lang)
+            if matched is not None:
+                position = matched.selector_position
+                selected_prog = matched
+            elif self.status.selector_position is not None:
+                position = self.status.selector_position
+            else:
+                pos_str = raw_code.lstrip("P").rstrip("+-")
+                position = int(pos_str) if pos_str.isdigit() else 1
+
+        if selected_prog is not None:
+            extra_dry = extra_dry and bool(selected_prog.available_options & 1)
+            half_load = half_load and bool(selected_prog.available_options & 2)
+            eco = eco and bool(selected_prog.available_options & 4)
+            three_in_one = three_in_one and bool(selected_prog.available_options & 8)
+            open_door = open_door and bool(selected_prog.available_options & 16)
+
+        params = builder.build_start(
+            program_code=program_code,
+            position=position,
+            delay_minutes=delay_minutes,
+            r15=r15,
+            three_in_one=three_in_one,
+            eco=eco,
+            half_load=half_load,
+            extra_dry=extra_dry,
+            open_door=open_door,
+        )
+        query_string = urlencode(params, quote_via=quote)
+        await self._send_command_and_refresh(query_string)
+
+        if delay_minutes > 0:
+            delay_entity_id = registry.async_get_entity_id(
+                "number",
+                DOMAIN,
+                UNIQUE_ID_DISHWASHER_DELAY_NUMBER.format(self.config_id),
+            )
+            if delay_entity_id is not None:
+                await self.hass.services.async_call(
+                    "number",
+                    "set_value",
+                    {"entity_id": delay_entity_id, "value": 0},
+                    blocking=False,
+                )
+
+
+class CandyDishwasherStopButton(CandyDishwasherButtonBase):
+    _attr_translation_key = "dishwasher_stop_button"
+    _attr_icon = "mdi:stop-circle-outline"
+
+    @property
+    def unique_id(self) -> str:
+        return UNIQUE_ID_DISHWASHER_STOP_BUTTON.format(self.config_id)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.status.running
+
+    async def async_press(self) -> None:
+        builder = get_dishwasher_command_builder(
+            self.config_entry.data.get(CONF_KEY_INTERFACE_TYPE, "")
+        )
+        await self._send_command_and_refresh(
+            urlencode(builder.build_stop(), quote_via=quote)
+        )
+
+
+class CandyDishwasherPauseButton(CandyDishwasherButtonBase):
+    _attr_translation_key = "dishwasher_pause_button"
+    _attr_icon = "mdi:pause-circle-outline"
+
+    @property
+    def unique_id(self) -> str:
+        return UNIQUE_ID_DISHWASHER_PAUSE_BUTTON.format(self.config_id)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.status.machine_state == MachineState.RUNNING
+
+    async def async_press(self) -> None:
+        builder = get_dishwasher_command_builder(
+            self.config_entry.data.get(CONF_KEY_INTERFACE_TYPE, "")
+        )
+        await self._send_command_and_refresh(
+            urlencode(builder.build_pause(), quote_via=quote)
+        )
+
+
+class CandyDishwasherResumeButton(CandyDishwasherButtonBase):
+    _attr_translation_key = "dishwasher_resume_button"
+    _attr_icon = "mdi:play-circle-outline"
+
+    @property
+    def unique_id(self) -> str:
+        return UNIQUE_ID_DISHWASHER_RESUME_BUTTON.format(self.config_id)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.status.machine_state == MachineState.PAUSED
+
+    async def async_press(self) -> None:
+        builder = get_dishwasher_command_builder(
+            self.config_entry.data.get(CONF_KEY_INTERFACE_TYPE, "")
+        )
+        await self._send_command_and_refresh(
+            urlencode(builder.build_resume(), quote_via=quote)
+        )
+
+
+class CandyDishwasherOpenDoorButton(CandyDishwasherButtonBase):
+    _attr_translation_key = "dishwasher_open_door_button"
+    _attr_icon = "mdi:door-open"
+
+    @property
+    def unique_id(self) -> str:
+        return UNIQUE_ID_DISHWASHER_OPEN_DOOR_BUTTON.format(self.config_id)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.status.machine_state in {
+            MachineState.FINISHED,
+            MachineState.FINISHED1,
+            MachineState.FINISHED2,
+            MachineState.IDLE,
+        }
+
+    async def async_press(self) -> None:
+        builder = get_dishwasher_command_builder(
+            self.config_entry.data.get(CONF_KEY_INTERFACE_TYPE, "")
+        )
+        await self._send_command_and_refresh(
+            urlencode(builder.build_open_door(), quote_via=quote)
+        )
+
+
+class CandyDishwasherCheckUpButton(CandyDishwasherButtonBase):
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "dishwasher_checkup_button"
+    _attr_icon = "mdi:wrench"
+
+    @property
+    def unique_id(self) -> str:
+        return UNIQUE_ID_DISHWASHER_CHECKUP_BUTTON.format(self.config_id)
+
+    @property
+    def available(self) -> bool:
+        return (
+            super().available and not self.status.running and not self.status.door_open
+        )
+
+    async def async_press(self) -> None:
+        builder = get_dishwasher_command_builder(
+            self.config_entry.data.get(CONF_KEY_INTERFACE_TYPE, "")
+        )
+        await self._send_command_and_refresh(
+            urlencode(builder.build_checkup(), quote_via=quote)
+        )
+        lang = self.config_entry.data.get(
+            CONF_KEY_PROGRAM_LANGUAGE, self.hass.config.language
+        )
+        pn_async_create(
+            self.hass,
+            localized_notification_text("dishwasher_checkup_button_message", lang),
+            title=localized_notification_text(
+                "dishwasher_full_checkup_result_title", lang
+            ),
+            notification_id=NOTIF_ID_FULL_CHECKUP.format(self.config_id),
+        )
