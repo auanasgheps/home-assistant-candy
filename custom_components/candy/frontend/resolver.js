@@ -54,7 +54,11 @@ function detectApplianceType(byKey) {
   if (byKey["sensor.washing_machine"]) {
     return APPLIANCE_TYPES.WASHING_MACHINE;
   }
-  if (byKey["sensor.tumble_program"] || byKey["sensor.tumble_cycle_status"]) {
+  if (
+    byKey["sensor.tumble_dryer"] ||
+    byKey["sensor.tumble_program"] ||
+    byKey["sensor.tumble_cycle_status"]
+  ) {
     return APPLIANCE_TYPES.TUMBLE_DRYER;
   }
   if (byKey["sensor.dishwasher"]) {

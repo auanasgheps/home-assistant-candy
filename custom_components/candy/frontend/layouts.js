@@ -20,10 +20,6 @@ const APPLIANCE_ICONS = {
 
 const WASH_OPTION_SWITCH_KEYS = [
   "switch.wash_steam_switch",
-  "switch.wash_nfc_switch",
-  "switch.wash_detergent_autodose",
-  "switch.wash_softener_autodose",
-  "switch.wash_extra_dose",
   "switch.wash_option_prewash",
   "switch.wash_option_hygiene",
   "switch.wash_option_anticrease",
@@ -32,6 +28,12 @@ const WASH_OPTION_SWITCH_KEYS = [
   "switch.wash_option_rinse_2",
   "switch.wash_option_rinse_3",
   "switch.wash_option_acquaplus",
+  "switch.wash_extra_dose",
+];
+
+const WASH_AUTODOSE_SWITCH_KEYS = [
+  "switch.wash_detergent_autodose",
+  "switch.wash_softener_autodose",
 ];
 
 const DISHWASHER_OPTION_SWITCH_KEYS = [
@@ -41,6 +43,11 @@ const DISHWASHER_OPTION_SWITCH_KEYS = [
   "switch.dishwasher_three_in_one_switch",
   "switch.dishwasher_auto_door_switch",
 ];
+
+const OFF_STATES = ["off", "Off", "unavailable", "unknown"];
+const INACTIVE_STATES = ["off", "Off", "idle", "Idle", "unavailable", "unknown"];
+const IDLE_STATES = ["idle", "Idle"];
+const NO_ERROR_STATES = ["0", "E0", "None", "none", "unavailable", "unknown"];
 
 export function normalizeConfig(config) {
   return {
@@ -84,13 +91,17 @@ function buttonTileCard(entity, { columns = 6, visibility } = {}) {
   });
 }
 
-function subHeading(hass, titleKey, icon) {
-  return {
+function subHeading(hass, titleKey, icon, visibility) {
+  const card = {
     type: "heading",
     heading: localize(hass, titleKey),
     heading_style: "subtitle",
     icon,
   };
+  if (visibility && visibility.length > 0) {
+    card.visibility = visibility;
+  }
+  return card;
 }
 
 function activeVisibility(mainSensor) {
@@ -101,7 +112,7 @@ function activeVisibility(mainSensor) {
     {
       condition: "state",
       entity: mainSensor,
-      state_not: ["off", "Off", "idle", "Idle", "unavailable", "unknown"],
+      state_not: INACTIVE_STATES,
     },
   ];
 }
@@ -114,7 +125,20 @@ function notOffVisibility(mainSensor) {
     {
       condition: "state",
       entity: mainSensor,
-      state_not: ["off", "Off", "unavailable", "unknown"],
+      state_not: OFF_STATES,
+    },
+  ];
+}
+
+function idleVisibility(mainSensor) {
+  if (!mainSensor) {
+    return undefined;
+  }
+  return [
+    {
+      condition: "state",
+      entity: mainSensor,
+      state: IDLE_STATES,
     },
   ];
 }
@@ -129,14 +153,39 @@ function availableVisibility(entity) {
   ];
 }
 
-function alertBadge(entity, state, color = "amber") {
+function unavailableVisibility(entity) {
+  return [
+    {
+      condition: "state",
+      entity,
+      state: ["unavailable", "unknown"],
+    },
+  ];
+}
+
+function combineVisibilities(...lists) {
+  const combined = lists.flat().filter(Boolean);
+  return combined.length > 0 ? combined : undefined;
+}
+
+function activeErrorVisibility(mainSensor, errorEntity) {
+  return combineVisibilities(notOffVisibility(mainSensor), [
+    {
+      condition: "state",
+      entity: errorEntity,
+      state_not: NO_ERROR_STATES,
+    },
+  ]);
+}
+
+function alertBadge(entity, state, color = "amber", showState = false, extraVis) {
   return {
     type: "entity",
     entity,
     show_name: true,
-    show_state: false,
+    show_state: showState,
     color,
-    visibility: [{ condition: "state", entity, state }],
+    visibility: combineVisibilities([{ condition: "state", entity, state }], extraVis),
   };
 }
 
@@ -147,6 +196,20 @@ function pushIfPresent(cards, byKey, key, options) {
   }
 }
 
+function pushAvailableIfPresent(cards, byKey, key, options = {}) {
+  const entity = byKey[key];
+  if (!entity) {
+    return;
+  }
+  const { visibility, ...rest } = options;
+  cards.push(
+    tileCard(entity, {
+      ...rest,
+      visibility: combineVisibilities(visibility, availableVisibility(entity)),
+    })
+  );
+}
+
 function pushButtonIfPresent(cards, byKey, key, options) {
   const entity = byKey[key];
   if (entity) {
@@ -154,11 +217,27 @@ function pushButtonIfPresent(cards, byKey, key, options) {
   }
 }
 
-function buildStatusBadges(applianceType, byKey) {
+function pushRemoteControlNotice(controlCards, byKey, mainSensor) {
+  const remoteEntity = byKey["binary_sensor.remote_control"];
+  if (!remoteEntity || controlCards.length === 0) {
+    return;
+  }
+  controlCards.unshift(
+    tileCard(remoteEntity, {
+      columns: 12,
+      visibility: combineVisibilities(notOffVisibility(mainSensor), [
+        { condition: "state", entity: remoteEntity, state: "off" },
+      ]),
+    })
+  );
+}
+
+function buildStatusBadges(applianceType, byKey, mainSensor) {
   const badges = [];
-  const addAlert = (key, state, color) => {
+  const notOffVis = notOffVisibility(mainSensor);
+  const addAlert = (key, state, color, showState = false, extraVis) => {
     if (byKey[key]) {
-      badges.push(alertBadge(byKey[key], state, color));
+      badges.push(alertBadge(byKey[key], state, color, showState, extraVis));
     }
   };
 
@@ -166,23 +245,22 @@ function buildStatusBadges(applianceType, byKey) {
     applianceType === APPLIANCE_TYPES.WASHING_MACHINE ||
     applianceType === APPLIANCE_TYPES.WASHER_DRYER
   ) {
-    addAlert("binary_sensor.door", "on", "red");
-    addAlert("binary_sensor.remote_control", "off", "grey");
-    addAlert("binary_sensor.wash_detergent_empty", "on", "amber");
-    addAlert("binary_sensor.wash_softener_empty", "on", "amber");
-    addAlert("binary_sensor.wash_detergent_reserve", "on", "orange");
-    addAlert("binary_sensor.wash_softener_reserve", "on", "orange");
+    addAlert("binary_sensor.remote_control", "off", "grey", true, notOffVis);
+    addAlert("binary_sensor.wash_detergent_empty", "on", "red");
+    addAlert("binary_sensor.wash_softener_empty", "on", "red");
+    addAlert("binary_sensor.wash_detergent_reserve", "on", "amber");
+    addAlert("binary_sensor.wash_softener_reserve", "on", "amber");
   } else if (applianceType === APPLIANCE_TYPES.TUMBLE_DRYER) {
     addAlert("binary_sensor.clean_filter", "on", "amber");
     addAlert("binary_sensor.water_tank_full", "on", "red");
-    addAlert("binary_sensor.door", "on", "red");
-    addAlert("binary_sensor.remote_control", "off", "grey");
+    addAlert("binary_sensor.door", "on", "red", true);
+    addAlert("binary_sensor.remote_control", "off", "grey", true, notOffVis);
   } else if (applianceType === APPLIANCE_TYPES.DISHWASHER) {
     addAlert("binary_sensor.dishwasher_salt_empty", "on", "amber");
     addAlert("binary_sensor.dishwasher_rinse_aid_empty", "on", "amber");
-    addAlert("binary_sensor.dishwasher_door", "on", "red");
+    addAlert("binary_sensor.dishwasher_door", "on", "red", true);
     addAlert("binary_sensor.dishwasher_maint_clean", "on", "orange");
-    addAlert("binary_sensor.remote_control", "off", "grey");
+    addAlert("binary_sensor.remote_control", "off", "grey", true, notOffVis);
   }
   return badges;
 }
@@ -191,71 +269,155 @@ function buildWashSection(cards, hass, cfg, resolved) {
   const { applianceType, mainSensor, byKey } = resolved;
   const activeVis = activeVisibility(mainSensor);
   const notOffVis = notOffVisibility(mainSensor);
+  const idleVis = idleVisibility(mainSensor);
+  const programSelect = byKey["select.wash_program_select"];
 
   if (cfg.show_status) {
     if (mainSensor) {
       cards.push(tileCard(mainSensor, { columns: 12 }));
     }
-    const telemetryKeys = [
-      "sensor.wash_program",
-      "sensor.wash_cycle_status",
-      "sensor.wash_remaining_time",
+    if (byKey["sensor.wash_error_code"]) {
+      pushIfPresent(cards, byKey, "sensor.wash_error_code", {
+        columns: 12,
+        visibility: activeErrorVisibility(mainSensor, byKey["sensor.wash_error_code"]),
+      });
+    }
+    for (const key of ["sensor.wash_program", "sensor.wash_cycle_status"]) {
+      pushIfPresent(cards, byKey, key, { columns: 6, visibility: activeVis });
+    }
+    pushAvailableIfPresent(cards, byKey, "sensor.wash_remaining_time", {
+      columns: 6,
+      visibility: activeVis,
+    });
+    pushAvailableIfPresent(cards, byKey, "sensor.wash_scheduled_finish", {
+      columns: 6,
+      visibility: cfg.show_controls ? activeVis : undefined,
+    });
+    if (byKey["sensor.wash_delay_start"]) {
+      pushIfPresent(cards, byKey, "sensor.wash_delay_start", {
+        columns: 6,
+        visibility: combineVisibilities(activeVis, [
+          {
+            condition: "state",
+            entity: byKey["sensor.wash_delay_start"],
+            state_not: ["0", "unavailable", "unknown"],
+          },
+        ]),
+      });
+    }
+    pushAvailableIfPresent(cards, byKey, "sensor.wash_scheduled_start", {
+      columns: 6,
+      visibility: cfg.show_controls ? activeVis : undefined,
+    });
+    for (const key of [
       "sensor.wash_temperature",
       "sensor.wash_spin_speed",
+      "sensor.wash_soil_level",
       "sensor.wash_fill_level",
-      "sensor.wash_dry_target",
-      "sensor.wash_scheduled_start",
-      "sensor.wash_scheduled_finish",
-      "sensor.wash_error_code",
-    ];
-    for (const key of telemetryKeys) {
-      pushIfPresent(cards, byKey, key, { columns: 6, visibility: activeVis });
+    ]) {
+      pushAvailableIfPresent(cards, byKey, key, {
+        columns: 6,
+        visibility: activeVis,
+      });
+    }
+    if (byKey["sensor.wash_dry_target"]) {
+      pushIfPresent(cards, byKey, "sensor.wash_dry_target", {
+        columns: 6,
+        visibility: combineVisibilities(activeVis, [
+          {
+            condition: "state",
+            entity: byKey["sensor.wash_dry_target"],
+            state_not: ["no_dry", "unavailable", "unknown"],
+          },
+        ]),
+      });
     }
   }
 
   if (cfg.show_controls) {
     const controlCards = [];
-    const selectKeys = [
-      "select.wash_program_type",
-      "select.wash_program_select",
-      "select.wash_program_description",
-      "select.wash_dry_select",
+    pushAvailableIfPresent(controlCards, byKey, "select.wash_program_type", {
+      columns: 12,
+      features: [{ type: "select-options" }],
+      visibility: notOffVis,
+    });
+    pushAvailableIfPresent(controlCards, byKey, "select.wash_program_select", {
+      columns: 12,
+      features: [{ type: "select-options" }],
+      visibility: notOffVis,
+    });
+    if (byKey["switch.wash_nfc_switch"]) {
+      pushIfPresent(controlCards, byKey, "switch.wash_nfc_switch", {
+        columns: 12,
+        features: [{ type: "toggle" }],
+        visibility: combineVisibilities(
+          notOffVis,
+          programSelect
+            ? availableVisibility(programSelect)
+            : availableVisibility(byKey["switch.wash_nfc_switch"])
+        ),
+      });
+    }
+    pushAvailableIfPresent(controlCards, byKey, "sensor.wash_program_description", {
+      columns: 12,
+      visibility: combineVisibilities(
+        notOffVis,
+        programSelect ? availableVisibility(programSelect) : undefined
+      ),
+    });
+    pushAvailableIfPresent(controlCards, byKey, "select.wash_dry_select", {
+      columns: 12,
+      features: [{ type: "select-options" }],
+      visibility: notOffVis,
+    });
+    for (const key of [
       "select.wash_temp_select",
       "select.wash_spin_select",
       "select.wash_soil_select",
-    ];
-    for (const key of selectKeys) {
-      const cols = key === "select.wash_program_description" ? 12 : 6;
-      const features =
-        key === "select.wash_program_description"
-          ? undefined
-          : [{ type: "select-options" }];
-      pushIfPresent(controlCards, byKey, key, {
-        columns: cols,
-        features,
-        visibility: notOffVis,
-      });
-    }
-    if (applianceType === APPLIANCE_TYPES.WASHER_DRYER) {
-      pushIfPresent(controlCards, byKey, "sensor.wash_estimated_duration", {
+    ]) {
+      pushAvailableIfPresent(controlCards, byKey, key, {
         columns: 6,
+        features: [{ type: "select-options" }],
         visibility: notOffVis,
       });
     }
-    pushIfPresent(controlCards, byKey, "number.wash_delay_number", {
+    pushAvailableIfPresent(controlCards, byKey, "sensor.wash_estimated_duration", {
       columns: 6,
+      visibility: notOffVis,
+    });
+    pushAvailableIfPresent(controlCards, byKey, "sensor.wash_cycle_capacity", {
+      columns: 6,
+      visibility: combineVisibilities(
+        notOffVis,
+        programSelect ? availableVisibility(programSelect) : undefined
+      ),
+    });
+    pushAvailableIfPresent(controlCards, byKey, "number.wash_delay_number", {
+      columns: 12,
       features: [{ type: "numeric-input", style: "buttons" }],
       visibility: notOffVis,
     });
+    pushAvailableIfPresent(controlCards, byKey, "sensor.wash_scheduled_start", {
+      columns: 6,
+      visibility: idleVis,
+    });
+    pushAvailableIfPresent(controlCards, byKey, "sensor.wash_scheduled_finish", {
+      columns: 6,
+      visibility: idleVis,
+    });
 
-    const actionKeys = [
-      "button.wash_start_button",
+    if (byKey["button.wash_start_button"]) {
+      pushButtonIfPresent(controlCards, byKey, "button.wash_start_button", {
+        columns: 12,
+        visibility: availableVisibility(byKey["button.wash_start_button"]),
+      });
+    }
+    for (const key of [
       "button.wash_pause_button",
       "button.wash_resume_button",
       "button.wash_resume_good_night",
       "button.wash_stop_button",
-    ];
-    for (const key of actionKeys) {
+    ]) {
       const entity = byKey[key];
       if (entity) {
         controlCards.push(
@@ -267,8 +429,10 @@ function buildWashSection(cards, hass, cfg, resolved) {
       }
     }
 
+    pushRemoteControlNotice(controlCards, byKey, mainSensor);
+
     if (controlCards.length > 0) {
-      cards.push(subHeading(hass, "section_controls", "mdi:tune"));
+      cards.push(subHeading(hass, "section_controls", "mdi:tune", notOffVis));
       cards.push(...controlCards);
     }
   }
@@ -276,7 +440,14 @@ function buildWashSection(cards, hass, cfg, resolved) {
   if (cfg.show_options) {
     const optionCards = [];
     for (const key of WASH_OPTION_SWITCH_KEYS) {
-      pushIfPresent(optionCards, byKey, key, {
+      pushAvailableIfPresent(optionCards, byKey, key, {
+        columns: 6,
+        features: [{ type: "toggle" }],
+        visibility: notOffVis,
+      });
+    }
+    for (const key of WASH_AUTODOSE_SWITCH_KEYS) {
+      pushAvailableIfPresent(optionCards, byKey, key, {
         columns: 6,
         features: [{ type: "toggle" }],
         visibility: notOffVis,
@@ -285,24 +456,37 @@ function buildWashSection(cards, hass, cfg, resolved) {
     for (const key of [
       "sensor.wash_liquid_detergent",
       "sensor.wash_powder_detergent",
-      "sensor.wash_estimated_duration",
+    ]) {
+      pushAvailableIfPresent(optionCards, byKey, key, {
+        columns: 6,
+        visibility: combineVisibilities(
+          notOffVis,
+          programSelect ? availableVisibility(programSelect) : undefined
+        ),
+      });
+    }
+    const hasReservoirSensors = Boolean(
+      byKey["sensor.wash_detergent_cycles"] || byKey["sensor.wash_softener_cycles"]
+    );
+    const autodoseSwitch = WASH_AUTODOSE_SWITCH_KEYS.map((k) => byKey[k]).find(Boolean);
+    for (const key of [
       "sensor.wash_detergent_cycles",
       "sensor.wash_softener_cycles",
     ]) {
-      if (
-        key === "sensor.wash_estimated_duration" &&
-        cfg.show_controls &&
-        applianceType === APPLIANCE_TYPES.WASHER_DRYER
-      ) {
-        continue;
-      }
-      pushIfPresent(optionCards, byKey, key, {
-        columns: 6,
-        visibility: notOffVis,
-      });
+      pushAvailableIfPresent(optionCards, byKey, key, { columns: 6 });
     }
     if (optionCards.length > 0) {
-      cards.push(subHeading(hass, "section_options", "mdi:tune-variant"));
+      const headingVis = hasReservoirSensors
+        ? undefined
+        : autodoseSwitch
+          ? combineVisibilities(notOffVis, availableVisibility(autodoseSwitch))
+          : combineVisibilities(
+              notOffVis,
+              programSelect ? availableVisibility(programSelect) : undefined
+            );
+      cards.push(
+        subHeading(hass, "section_options", "mdi:tune-variant", headingVis)
+      );
       cards.push(...optionCards);
     }
   }
@@ -313,6 +497,20 @@ function buildWashSection(cards, hass, cfg, resolved) {
       "sensor.wash_maint_full_checkup",
       "sensor.wash_maint_limescale",
       "sensor.wash_maint_filter",
+    ]) {
+      pushIfPresent(maintCards, byKey, key, { columns: 6 });
+    }
+    for (const key of [
+      "button.wash_maint_full_checkup_reset",
+      "button.wash_maint_limescale_reset",
+      "button.wash_maint_filter_reset",
+    ]) {
+      pushButtonIfPresent(maintCards, byKey, key, { columns: 6 });
+    }
+    for (const key of ["button.wash_full_checkup", "button.wash_limescale_clean"]) {
+      pushButtonIfPresent(maintCards, byKey, key, { columns: 6 });
+    }
+    for (const key of [
       "sensor.wash_checkup_result",
       "sensor.wash_last_checkup",
     ]) {
@@ -323,13 +521,13 @@ function buildWashSection(cards, hass, cfg, resolved) {
       features: [{ type: "select-options" }],
     });
     for (const key of [
-      "button.wash_full_checkup",
-      "button.wash_limescale_clean",
-      "button.wash_maint_full_checkup_reset",
-      "button.wash_maint_limescale_reset",
-      "button.wash_maint_filter_reset",
+      "sensor.wash_error_code",
+      "sensor.wash_ntc_water",
+      "sensor.wash_ntc_drum",
+      "sensor.wash_motor_frequency",
+      "sensor.wash_purchase_date",
     ]) {
-      pushButtonIfPresent(maintCards, byKey, key, { columns: 6 });
+      pushIfPresent(maintCards, byKey, key, { columns: 6 });
     }
     if (maintCards.length > 0) {
       cards.push(subHeading(hass, "section_maintenance", "mdi:wrench"));
@@ -340,7 +538,9 @@ function buildWashSection(cards, hass, cfg, resolved) {
   if (cfg.show_statistics) {
     const statEntities = [
       byKey["sensor.wash_total_cycles"],
-      byKey["sensor.wash_dry_total_cycles"],
+      applianceType === APPLIANCE_TYPES.WASHER_DRYER
+        ? byKey["sensor.wash_dry_total_cycles"]
+        : undefined,
     ].filter(Boolean);
     if (statEntities.length > 0) {
       cards.push(subHeading(hass, "section_statistics", "mdi:chart-bar"));
@@ -367,43 +567,71 @@ function buildDryerSection(cards, hass, cfg, resolved) {
     if (mainSensor) {
       cards.push(tileCard(mainSensor, { columns: 12 }));
     }
+    if (byKey["sensor.tumble_error"]) {
+      pushIfPresent(cards, byKey, "sensor.tumble_error", {
+        columns: 12,
+        visibility: activeErrorVisibility(mainSensor, byKey["sensor.tumble_error"]),
+      });
+    }
     for (const key of [
       "sensor.tumble_program",
       "sensor.tumble_cycle_status",
       "sensor.tumble_remaining_time",
       "sensor.tumble_dry_level",
-      "sensor.tumble_delay",
-      "sensor.tumble_error",
     ]) {
-      pushIfPresent(cards, byKey, key, { columns: 6, visibility: activeVis });
+      pushAvailableIfPresent(cards, byKey, key, {
+        columns: 6,
+        visibility: activeVis,
+      });
+    }
+    if (byKey["sensor.tumble_delay"]) {
+      pushIfPresent(cards, byKey, "sensor.tumble_delay", {
+        columns: 6,
+        visibility: combineVisibilities(activeVis, [
+          {
+            condition: "state",
+            entity: byKey["sensor.tumble_delay"],
+            state_not: ["0", "unavailable", "unknown"],
+          },
+        ]),
+      });
     }
   }
 
   if (cfg.show_controls) {
     const controlCards = [];
+    pushAvailableIfPresent(controlCards, byKey, "select.dryer_program_select", {
+      columns: 12,
+      features: [{ type: "select-options" }],
+      visibility: notOffVis,
+    });
     for (const key of [
-      "select.dryer_program_select",
       "select.dryer_level_select",
       "select.dryer_time_select",
       "select.dryer_rapid_select",
     ]) {
-      pushIfPresent(controlCards, byKey, key, {
+      pushAvailableIfPresent(controlCards, byKey, key, {
         columns: 6,
         features: [{ type: "select-options" }],
         visibility: notOffVis,
       });
     }
-    pushIfPresent(controlCards, byKey, "number.dryer_delay_number", {
-      columns: 6,
+    pushAvailableIfPresent(controlCards, byKey, "number.dryer_delay_number", {
+      columns: 12,
       features: [{ type: "numeric-input", style: "buttons" }],
       visibility: notOffVis,
     });
+    if (byKey["button.dryer_start_button"]) {
+      pushButtonIfPresent(controlCards, byKey, "button.dryer_start_button", {
+        columns: 12,
+        visibility: availableVisibility(byKey["button.dryer_start_button"]),
+      });
+    }
     for (const key of [
-      "button.dryer_start_button",
       "button.dryer_pause_button",
       "button.dryer_resume_button",
-      "button.dryer_stop_button",
       "button.dryer_anti_crease_cancel_button",
+      "button.dryer_stop_button",
     ]) {
       const entity = byKey[key];
       if (entity) {
@@ -415,15 +643,25 @@ function buildDryerSection(cards, hass, cfg, resolved) {
         );
       }
     }
+
+    pushRemoteControlNotice(controlCards, byKey, mainSensor);
+
     if (controlCards.length > 0) {
-      cards.push(subHeading(hass, "section_controls", "mdi:tune"));
+      cards.push(subHeading(hass, "section_controls", "mdi:tune", notOffVis));
       cards.push(...controlCards);
     }
   }
 
   if (cfg.show_maintenance) {
     const maintCards = [];
-    pushIfPresent(maintCards, byKey, "sensor.tumble_checkup_state", { columns: 12 });
+    for (const key of [
+      "sensor.tumble_checkup_state",
+      "sensor.tumble_error",
+      "binary_sensor.clean_filter",
+      "binary_sensor.water_tank_full",
+    ]) {
+      pushIfPresent(maintCards, byKey, key, { columns: 6 });
+    }
     for (const key of [
       "button.dryer_checkup_button",
       "button.dryer_reset_warnings_button",
@@ -441,39 +679,88 @@ function buildDishwasherSection(cards, hass, cfg, resolved) {
   const { mainSensor, byKey } = resolved;
   const activeVis = activeVisibility(mainSensor);
   const notOffVis = notOffVisibility(mainSensor);
+  const programSelect = byKey["select.dishwasher_program_select"];
 
   if (cfg.show_status) {
     if (mainSensor) {
       cards.push(tileCard(mainSensor, { columns: 12 }));
     }
+    if (byKey["sensor.dishwasher_error_code"]) {
+      pushIfPresent(cards, byKey, "sensor.dishwasher_error_code", {
+        columns: 12,
+        visibility: activeErrorVisibility(
+          mainSensor,
+          byKey["sensor.dishwasher_error_code"]
+        ),
+      });
+    }
     for (const key of [
       "sensor.dishwasher_program",
       "sensor.dishwasher_cycle_status",
       "sensor.dishwasher_remaining_time",
-      "sensor.dishwasher_error_code",
     ]) {
-      pushIfPresent(cards, byKey, key, { columns: 6, visibility: activeVis });
+      pushAvailableIfPresent(cards, byKey, key, {
+        columns: 6,
+        visibility: activeVis,
+      });
+    }
+    if (byKey["sensor.dishwasher_program_description"]) {
+      pushAvailableIfPresent(
+        cards,
+        byKey,
+        "sensor.dishwasher_program_description",
+        {
+          columns: 12,
+          visibility:
+            cfg.show_controls && programSelect
+              ? combineVisibilities(activeVis, unavailableVisibility(programSelect))
+              : activeVis,
+        }
+      );
     }
   }
 
   if (cfg.show_controls) {
     const controlCards = [];
-    pushIfPresent(controlCards, byKey, "select.dishwasher_program_select", {
-      columns: 6,
-      features: [{ type: "select-options" }],
-      visibility: notOffVis,
-    });
-    pushIfPresent(controlCards, byKey, "number.dishwasher_delay_number", {
-      columns: 6,
-      features: [{ type: "numeric-input", style: "buttons" }],
-      visibility: notOffVis,
-    });
-    pushIfPresent(controlCards, byKey, "sensor.dishwasher_program_description", {
-      columns: 12,
-      visibility: notOffVis,
-    });
+    pushAvailableIfPresent(
+      controlCards,
+      byKey,
+      "select.dishwasher_program_select",
+      {
+        columns: 12,
+        features: [{ type: "select-options" }],
+        visibility: notOffVis,
+      }
+    );
+    pushAvailableIfPresent(
+      controlCards,
+      byKey,
+      "sensor.dishwasher_program_description",
+      {
+        columns: 12,
+        visibility: combineVisibilities(
+          notOffVis,
+          programSelect ? availableVisibility(programSelect) : undefined
+        ),
+      }
+    );
+    pushAvailableIfPresent(
+      controlCards,
+      byKey,
+      "number.dishwasher_delay_number",
+      {
+        columns: 12,
+        features: [{ type: "numeric-input", style: "buttons" }],
+        visibility: notOffVis,
+      }
+    );
+    if (byKey["button.dishwasher_start_button"]) {
+      pushButtonIfPresent(controlCards, byKey, "button.dishwasher_start_button", {
+        columns: 12,
+        visibility: availableVisibility(byKey["button.dishwasher_start_button"]),
+      });
+    }
     for (const key of [
-      "button.dishwasher_start_button",
       "button.dishwasher_pause_button",
       "button.dishwasher_resume_button",
       "button.dishwasher_stop_button",
@@ -489,8 +776,11 @@ function buildDishwasherSection(cards, hass, cfg, resolved) {
         );
       }
     }
+
+    pushRemoteControlNotice(controlCards, byKey, mainSensor);
+
     if (controlCards.length > 0) {
-      cards.push(subHeading(hass, "section_controls", "mdi:tune"));
+      cards.push(subHeading(hass, "section_controls", "mdi:tune", notOffVis));
       cards.push(...controlCards);
     }
   }
@@ -498,14 +788,24 @@ function buildDishwasherSection(cards, hass, cfg, resolved) {
   if (cfg.show_options) {
     const optionCards = [];
     for (const key of DISHWASHER_OPTION_SWITCH_KEYS) {
-      pushIfPresent(optionCards, byKey, key, {
+      pushAvailableIfPresent(optionCards, byKey, key, {
         columns: 6,
         features: [{ type: "toggle" }],
         visibility: notOffVis,
       });
     }
     if (optionCards.length > 0) {
-      cards.push(subHeading(hass, "section_options", "mdi:tune-variant"));
+      cards.push(
+        subHeading(
+          hass,
+          "section_options",
+          "mdi:tune-variant",
+          combineVisibilities(
+            notOffVis,
+            programSelect ? availableVisibility(programSelect) : undefined
+          )
+        )
+      );
       cards.push(...optionCards);
     }
   }
@@ -516,19 +816,26 @@ function buildDishwasherSection(cards, hass, cfg, resolved) {
       "sensor.dishwasher_maint_full_checkup",
       "sensor.dishwasher_maint_limescale",
       "sensor.dishwasher_maint_filter",
-      "sensor.dishwasher_water_hardness",
-      "sensor.dishwasher_buzzer",
-      "binary_sensor.dishwasher_remember_last_cycle",
     ]) {
       pushIfPresent(maintCards, byKey, key, { columns: 6 });
     }
     for (const key of [
-      "button.dishwasher_checkup_button",
       "button.dishwasher_maint_full_checkup_reset",
       "button.dishwasher_maint_limescale_reset",
       "button.dishwasher_maint_filter_reset",
     ]) {
       pushButtonIfPresent(maintCards, byKey, key, { columns: 6 });
+    }
+    pushButtonIfPresent(maintCards, byKey, "button.dishwasher_checkup_button", {
+      columns: 6,
+    });
+    for (const key of [
+      "sensor.dishwasher_error_code",
+      "sensor.dishwasher_water_hardness",
+      "sensor.dishwasher_buzzer",
+      "binary_sensor.dishwasher_remember_last_cycle",
+    ]) {
+      pushIfPresent(maintCards, byKey, key, { columns: 6 });
     }
     if (maintCards.length > 0) {
       cards.push(subHeading(hass, "section_maintenance", "mdi:wrench"));
@@ -570,27 +877,43 @@ function buildOvenSection(cards, cfg, resolved) {
   }
 }
 
-function buildWineCoolerSection(cards, cfg, resolved) {
+function buildWineCoolerSection(cards, hass, cfg, resolved) {
   const { mainSensor, byKey } = resolved;
   if (cfg.show_status) {
     if (mainSensor) {
       cards.push(tileCard(mainSensor, { columns: 12 }));
+    }
+    if (byKey["sensor.wine_cooler_error_code"]) {
+      pushIfPresent(cards, byKey, "sensor.wine_cooler_error_code", {
+        columns: 12,
+        visibility: [
+          {
+            condition: "state",
+            entity: byKey["sensor.wine_cooler_error_code"],
+            state_not: NO_ERROR_STATES,
+          },
+        ],
+      });
     }
     for (const key of [
       "sensor.wine_cooler_program",
       "sensor.wine_cooler_temperature",
       "sensor.wine_cooler_lower_program",
       "sensor.wine_cooler_lower_temperature",
-      "sensor.wine_cooler_error_code",
     ]) {
       pushIfPresent(cards, byKey, key, { columns: 6 });
     }
   }
-  if (cfg.show_controls || cfg.show_options) {
+  if (cfg.show_controls && byKey["light.wine_cooler_light"]) {
+    cards.push(subHeading(hass, "section_controls", "mdi:tune"));
     pushIfPresent(cards, byKey, "light.wine_cooler_light", {
-      columns: 6,
+      columns: 12,
       features: [{ type: "toggle" }],
     });
+  }
+  if (cfg.show_maintenance && byKey["sensor.wine_cooler_error_code"]) {
+    cards.push(subHeading(hass, "section_maintenance", "mdi:wrench"));
+    pushIfPresent(cards, byKey, "sensor.wine_cooler_error_code", { columns: 12 });
   }
 }
 
@@ -642,7 +965,11 @@ export function buildCandySectionCards(rawConfig, hass) {
       heading: deviceTitle,
       heading_style: "title",
       icon: APPLIANCE_ICONS[resolved.applianceType] || "mdi:washing-machine",
-      badges: buildStatusBadges(resolved.applianceType, resolved.byKey),
+      badges: buildStatusBadges(
+        resolved.applianceType,
+        resolved.byKey,
+        resolved.mainSensor
+      ),
     },
   ];
 
@@ -661,7 +988,7 @@ export function buildCandySectionCards(rawConfig, hass) {
       buildOvenSection(cards, cfg, resolved);
       break;
     case APPLIANCE_TYPES.WINE_COOLER:
-      buildWineCoolerSection(cards, cfg, resolved);
+      buildWineCoolerSection(cards, hass, cfg, resolved);
       break;
   }
 

@@ -112,3 +112,33 @@ def test_frontend_js_files_and_translation_keys_valid() -> None:
         assert in_strings or in_python, (
             f"JS references unknown entity key {domain}.{key}"
         )
+
+
+def test_frontend_layouts_section_placement_and_domains() -> None:
+    """Verify critical domain accuracy and logical section placement in layouts.js."""
+    layouts_js = (FRONTEND_DIR / "layouts.js").read_text(encoding="utf-8")
+
+    # wash_program_description is a SensorEntity (in select.py), never a select.* entity
+    assert '"sensor.wash_program_description"' in layouts_js
+    assert '"select.wash_program_description"' not in layouts_js
+
+    # wash_nfc_switch ("Special programs") alters wash_program_select, so it belongs in Controls
+    controls_block = layouts_js.split("if (cfg.show_controls) {", 1)[1].split(
+        "if (cfg.show_options) {", 1
+    )[0]
+    options_block = layouts_js.split("if (cfg.show_options) {", 1)[1].split(
+        "if (cfg.show_maintenance) {", 1
+    )[0]
+    assert '"switch.wash_nfc_switch"' in controls_block
+    assert '"switch.wash_nfc_switch"' not in options_block
+    assert '"sensor.wash_estimated_duration"' in controls_block
+    assert '"sensor.wash_cycle_capacity"' in controls_block
+
+    # Wine cooler controls and maintenance are properly separated and headed
+    wine_block = layouts_js.split("function buildWineCoolerSection", 1)[1].split(
+        "export function buildCandySectionCards", 1
+    )[0]
+    assert "cfg.show_controls &&" in wine_block
+    assert "cfg.show_options" not in wine_block
+    assert '"section_controls"' in wine_block
+    assert '"section_maintenance"' in wine_block
