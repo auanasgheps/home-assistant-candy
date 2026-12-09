@@ -19,6 +19,11 @@ export const CONFIG_SCHEMA = [
     selector: { text: {} },
   },
   {
+    name: "compact",
+    default: false,
+    selector: { boolean: {} },
+  },
+  {
     name: "show_status",
     default: true,
     selector: { boolean: {} },
@@ -48,12 +53,19 @@ export const CONFIG_SCHEMA = [
 const LABEL_KEYS = {
   device_id: "editor_device",
   title: "editor_title",
+  compact: "editor_compact",
   show_status: "editor_show_status",
   show_controls: "editor_show_controls",
   show_options: "editor_show_options",
   show_maintenance: "editor_show_maintenance",
   show_statistics: "editor_show_statistics",
 };
+
+const COMPACT_HIDDEN_FIELDS = new Set([
+  "show_options",
+  "show_maintenance",
+  "show_statistics",
+]);
 
 export function computeConfigLabel(hass, schema) {
   const key = LABEL_KEYS[schema.name];
@@ -98,9 +110,13 @@ class CandyApplianceSectionEditor extends HTMLElement {
       this.appendChild(this._form);
     }
 
+    const isCompact = this._config.compact === true;
     this._form.hass = this._hass;
-    this._form.schema = CONFIG_SCHEMA;
+    this._form.schema = isCompact
+      ? CONFIG_SCHEMA.filter((field) => !COMPACT_HIDDEN_FIELDS.has(field.name))
+      : CONFIG_SCHEMA;
     this._form.data = {
+      compact: false,
       show_status: true,
       show_controls: true,
       show_options: true,

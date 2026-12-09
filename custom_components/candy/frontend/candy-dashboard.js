@@ -4,10 +4,7 @@
  * - Secondary: Thin Custom Card (`custom:candy-appliance-card`)
  */
 
-import {
-  CONFIG_SCHEMA,
-  computeConfigLabel,
-} from "./editor.js";
+import "./editor.js";
 import { localize } from "./i18n.js";
 import {
   buildCandySectionCards,
@@ -51,6 +48,7 @@ class CandyApplianceSectionStrategy extends HTMLElement {
     return {
       type: "custom:candy-appliance",
       device_id: findFirstCandyDeviceId(hass),
+      compact: false,
       show_status: true,
       show_controls: true,
       show_options: true,
@@ -106,6 +104,7 @@ class CandyApplianceCard extends HTMLElement {
   static getStubConfig(hass) {
     return {
       device_id: findFirstCandyDeviceId(hass),
+      compact: false,
       show_status: true,
       show_controls: true,
       show_options: true,
@@ -114,11 +113,8 @@ class CandyApplianceCard extends HTMLElement {
     };
   }
 
-  static getConfigForm() {
-    return {
-      schema: CONFIG_SCHEMA,
-      computeLabel: (schema) => computeConfigLabel(null, schema),
-    };
+  static getConfigElement() {
+    return document.createElement("candy-appliance-section-editor");
   }
 
   setConfig(config) {
@@ -140,7 +136,7 @@ class CandyApplianceCard extends HTMLElement {
   }
 
   getCardSize() {
-    return 4;
+    return this._config?.compact ? 2 : 4;
   }
 
   getGridOptions() {

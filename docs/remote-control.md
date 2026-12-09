@@ -175,7 +175,7 @@ The integration bundles a native Home Assistant **Sections** strategy and compan
 1. Open a Sections-based dashboard and click **Edit Dashboard** (pencil icon).
 2. Click **Add Section** → **Candy Appliance** (under automatic/community sections), or **Add Card** → **Candy Appliance**.
 3. Pick your **Candy Device** from the dropdown.
-4. Toggle which blocks to show (**Status & Telemetry**, **Controls**, **Options & Dosing**, **Maintenance & Diagnostics**, **Statistics**).
+4. Toggle which blocks to show (**Status & Telemetry**, **Controls**, **Options & Dosing**, **Maintenance & Diagnostics**, **Statistics**), or enable **Compact Mode** for a condensed mobile/overview card showing only alert badges, main status, active error, program/remaining time, and primary start/pause/resume buttons.
    - The layout automatically adapts to your appliance type (Washing Machine, Washer-Dryer, Tumble Dryer, Dishwasher, Oven, or Wine Cooler), mode (Full Control vs. Read-Only), and hardware capabilities.
    - Entity names and states use your Home Assistant language automatically.
    - If you want to rearrange or customize individual tiles later, open the section menu and choose **Take control**.

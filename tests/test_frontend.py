@@ -142,3 +142,28 @@ def test_frontend_layouts_section_placement_and_domains() -> None:
     assert "cfg.show_options" not in wine_block
     assert '"section_controls"' in wine_block
     assert '"section_maintenance"' in wine_block
+
+
+def test_frontend_compact_mode_configuration_and_i18n() -> None:
+    """Verify compact mode is wired across editor, dashboard, layouts, and all translations."""
+    editor_js = (FRONTEND_DIR / "editor.js").read_text(encoding="utf-8")
+    dashboard_js = (FRONTEND_DIR / "candy-dashboard.js").read_text(encoding="utf-8")
+    layouts_js = (FRONTEND_DIR / "layouts.js").read_text(encoding="utf-8")
+    i18n_js = (FRONTEND_DIR / "i18n.js").read_text(encoding="utf-8")
+
+    assert 'name: "compact"' in editor_js
+    assert 'compact: "editor_compact"' in editor_js
+    assert "COMPACT_HIDDEN_FIELDS" in editor_js
+
+    assert dashboard_js.count("compact: false") == 2
+    assert "this._config?.compact ? 2 : 4" in dashboard_js
+    assert "getConfigForm" not in dashboard_js
+
+    assert "compact: config?.compact === true" in layouts_js
+    compact_block = layouts_js.split("function buildCompactSection", 1)[1]
+    assert "section_options" not in compact_block
+    assert "section_maintenance" not in compact_block
+    assert "section_statistics" not in compact_block
+    assert "_stop_button" not in compact_block
+
+    assert len(re.findall(r"\beditor_compact\s*:", i18n_js)) == 8

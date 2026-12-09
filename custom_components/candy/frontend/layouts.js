@@ -53,6 +53,7 @@ export function normalizeConfig(config) {
   return {
     device_id: config?.device_id || "",
     title: config?.title || "",
+    compact: config?.compact === true,
     show_status: config?.show_status !== false,
     show_controls: config?.show_controls !== false,
     show_options: config?.show_options !== false,
@@ -973,6 +974,11 @@ export function buildCandySectionCards(rawConfig, hass) {
     },
   ];
 
+  if (cfg.compact) {
+    buildCompactSection(cards, cfg, resolved);
+    return cards;
+  }
+
   switch (resolved.applianceType) {
     case APPLIANCE_TYPES.WASHING_MACHINE:
     case APPLIANCE_TYPES.WASHER_DRYER:
@@ -993,4 +999,109 @@ export function buildCandySectionCards(rawConfig, hass) {
   }
 
   return cards;
+}
+
+const COMPACT_APPLIANCE_CONFIG = {
+  [APPLIANCE_TYPES.WASHING_MACHINE]: {
+    errorKey: "sensor.wash_error_code",
+    programKey: "sensor.wash_program",
+    remainingKey: "sensor.wash_remaining_time",
+    startKey: "button.wash_start_button",
+    actionKeys: ["button.wash_pause_button", "button.wash_resume_button"],
+  },
+  [APPLIANCE_TYPES.WASHER_DRYER]: {
+    errorKey: "sensor.wash_error_code",
+    programKey: "sensor.wash_program",
+    remainingKey: "sensor.wash_remaining_time",
+    startKey: "button.wash_start_button",
+    actionKeys: ["button.wash_pause_button", "button.wash_resume_button"],
+  },
+  [APPLIANCE_TYPES.TUMBLE_DRYER]: {
+    errorKey: "sensor.tumble_error",
+    programKey: "sensor.tumble_program",
+    remainingKey: "sensor.tumble_remaining_time",
+    startKey: "button.dryer_start_button",
+    actionKeys: ["button.dryer_pause_button", "button.dryer_resume_button"],
+  },
+  [APPLIANCE_TYPES.DISHWASHER]: {
+    errorKey: "sensor.dishwasher_error_code",
+    programKey: "sensor.dishwasher_program",
+    remainingKey: "sensor.dishwasher_remaining_time",
+    startKey: "button.dishwasher_start_button",
+    actionKeys: ["button.dishwasher_pause_button", "button.dishwasher_resume_button"],
+  },
+};
+
+function buildCompactSection(cards, cfg, resolved) {
+  const { applianceType, mainSensor, byKey } = resolved;
+
+  if (cfg.show_status) {
+    if (mainSensor) {
+      cards.push(tileCard(mainSensor, { columns: 12 }));
+    }
+    const spec = COMPACT_APPLIANCE_CONFIG[applianceType];
+    if (spec) {
+      if (byKey[spec.errorKey]) {
+        pushIfPresent(cards, byKey, spec.errorKey, {
+          columns: 12,
+          visibility: activeErrorVisibility(mainSensor, byKey[spec.errorKey]),
+        });
+      }
+      const activeVis = activeVisibility(mainSensor);
+      pushAvailableIfPresent(cards, byKey, spec.programKey, {
+        columns: 8,
+        visibility: activeVis,
+      });
+      pushAvailableIfPresent(cards, byKey, spec.remainingKey, {
+        columns: 4,
+        visibility: activeVis,
+      });
+    } else if (applianceType === APPLIANCE_TYPES.OVEN) {
+      pushIfPresent(cards, byKey, "sensor.oven_program", { columns: 8 });
+      pushIfPresent(cards, byKey, "sensor.oven_temperature", { columns: 4 });
+    } else if (applianceType === APPLIANCE_TYPES.WINE_COOLER) {
+      if (byKey["sensor.wine_cooler_error_code"]) {
+        pushIfPresent(cards, byKey, "sensor.wine_cooler_error_code", {
+          columns: 12,
+          visibility: [
+            {
+              condition: "state",
+              entity: byKey["sensor.wine_cooler_error_code"],
+              state_not: NO_ERROR_STATES,
+            },
+          ],
+        });
+      }
+      pushIfPresent(cards, byKey, "sensor.wine_cooler_temperature", { columns: 6 });
+      pushIfPresent(cards, byKey, "sensor.wine_cooler_lower_temperature", { columns: 6 });
+    }
+  }
+
+  if (cfg.show_controls) {
+    const spec = COMPACT_APPLIANCE_CONFIG[applianceType];
+    if (spec) {
+      if (byKey[spec.startKey]) {
+        pushButtonIfPresent(cards, byKey, spec.startKey, {
+          columns: 12,
+          visibility: availableVisibility(byKey[spec.startKey]),
+        });
+      }
+      for (const key of spec.actionKeys) {
+        const entity = byKey[key];
+        if (entity) {
+          cards.push(
+            buttonTileCard(entity, {
+              columns: 6,
+              visibility: availableVisibility(entity),
+            })
+          );
+        }
+      }
+    } else if (applianceType === APPLIANCE_TYPES.WINE_COOLER && byKey["light.wine_cooler_light"]) {
+      pushIfPresent(cards, byKey, "light.wine_cooler_light", {
+        columns: 12,
+        features: [{ type: "toggle" }],
+      });
+    }
+  }
 }

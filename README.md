@@ -45,7 +45,7 @@ Full Control mode turns the integration into an interactive remote panel for **w
 - **Complete Cycle Control:** Select official localized programs, adjust temperature, spin speed, soil level, or drying targets (dryness level, timed drying), and trigger Start, Pause, Resume, Stop, or Cancel Anti-Crease.
 - **Proactive Maintenance & Diagnostics:** Cycle-based reminders for washing machines (Full Check-up, Limescale cleaning, Filter care), live hardware alerts for tumble dryers (lint filter and water tank full), and electronic self check-up.
 - **Vendor Troubleshooting:** Automatic Home Assistant notifications with authentic step-by-step guidance when the appliance encounters a fault.
-- **Built-in Native Dashboards:** Zero-dependency automatic **Candy Appliance** dashboard section (and card) bundled with the integration — just pick your Candy device and toggle Status, Controls, Options, Maintenance, or Statistics.
+- **Built-in Native Dashboards:** Zero-dependency automatic **Candy Appliance** dashboard section (and card) bundled with the integration — just pick your Candy device and toggle Status, Controls, Options, Maintenance, Statistics, or **Compact Mode** for mobile/overview views.
 - **Smart Safety Gating:** Automatically disables controls when manual or local operation takes precedence.
 
 📖 **For detailed instructions, appliance workflows, and safety rules, see the [Remote Control Guide](docs/remote-control.md).**
