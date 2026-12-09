@@ -168,29 +168,17 @@ If an appliance encounters an operational fault or hardware issue:
 
 ## Dashboards & Automations
 
-### Ready-Made Dashboards
+### Built-In Automatic Dashboard Section & Card
 
-Pre-configured Lovelace dashboard cards using [Mushroom Cards](https://github.com/piitaya/lovelace-mushroom) are available in the [`dashboard/`](../dashboard/) directory:
+The integration bundles a native Home Assistant **Sections** strategy and companion card — no third-party custom cards (such as Mushroom) or manual YAML editing required.
 
-<p float="left">
-  <img src="images/dashboard_washing_machine.png" width="300" alt="Washing Machine Dashboard Card" />
-  <img src="images/dashboard_maintenance.png" width="300" alt="Maintenance Dashboard Card" />
-</p>
-
-- **[Washing Machine Card](../dashboard/washing-machine.yaml):** Operational control panel for standard washing machines (program selection, spin/temp adjustments, start/pause/stop buttons, and time estimates).
-- **[Washer-Dryer Card](../dashboard/washer-dryer.yaml):** All-in-one panel featuring wash-and-dry mode selection, drying settings, and live status icons.
-- **[Tumble Dryer Card](../dashboard/tumble-dryer.yaml):** Complete dryer panel with dry level selectors, timed drying controls, filter and water alerts, and anti-crease management.
-- **[Dishwasher Card](../dashboard/dishwasher.yaml):** Operational control panel for dishwashers with program selection, wash options (Eco, Half Load, Extra Dry, 3-in-1, Auto Open Door), delay start, progress telemetry, and start/pause/resume/stop/open door controls.
-- **[Maintenance Card](../dashboard/maintenance.yaml):** Companion card strictly for **washing machines** and **washer-dryers** (tracks cycle-based countdowns for Full Check-up, Limescale cleaning, and Filter care). Not needed for tumble dryers, which already include live hardware alerts directly on their card.
-- **[Dishwasher Maintenance Card](../dashboard/dishwasher-maintenance.yaml):** Dedicated companion card for **dishwashers** (monitors salt and rinse aid reservoir levels, tub maintenance clean warning, cycle-based counters for filter, limescale, and check-up, total cycles, water hardness, buzzer volume, program memo, and provides electronic diagnostic self-tests and counter resets).
-
-#### Requirements & Setup
-
-1. **Install Mushroom Cards:** Install [Mushroom Cards](https://github.com/piitaya/lovelace-mushroom) via **HACS > Frontend** (or manually). The cards require `custom:mushroom-template-card` and `custom:mushroom-chips-card`.
-2. **Add Manual Card:** Edit your dashboard, click **Add Card**, and choose **Manual** at the bottom.
-3. **Paste & Configure `<machine_name>`:** Copy the card YAML and replace every occurrence of `<machine_name>` with your device's entity prefix (e.g. `washing_machine` if your main status sensor is `sensor.washing_machine`).
-
-For complete card details and setup instructions, see the [`dashboard/`](../dashboard/README.md) directory.
+1. Open a Sections-based dashboard and click **Edit Dashboard** (pencil icon).
+2. Click **Add Section** → **Candy Appliance** (under automatic/community sections), or **Add Card** → **Candy Appliance**.
+3. Pick your **Candy Device** from the dropdown.
+4. Toggle which blocks to show (**Status & Telemetry**, **Controls**, **Options & Dosing**, **Maintenance & Diagnostics**, **Statistics**).
+   - The layout automatically adapts to your appliance type (Washing Machine, Washer-Dryer, Tumble Dryer, Dishwasher, Oven, or Wine Cooler), mode (Full Control vs. Read-Only), and hardware capabilities.
+   - Entity names and states use your Home Assistant language automatically.
+   - If you want to rearrange or customize individual tiles later, open the section menu and choose **Take control**.
 
 ### Automations
 

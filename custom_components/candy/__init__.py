@@ -126,6 +126,7 @@ from .const import (
     UNIQUE_ID_WINE_COOLER,
 )
 from .coordinator import CandyDataUpdateCoordinator
+from .frontend import async_register_frontend
 from .helpers import (
     cycles_remaining,
     get_appliance_error_notification_strings,
@@ -901,6 +902,8 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
                     translation_placeholders={"entry_title": config_entry.title},
                     data={"entry_id": config_entry.entry_id},
                 )
+
+    await async_register_frontend(hass)
 
     await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
 
