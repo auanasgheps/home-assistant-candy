@@ -25,7 +25,8 @@ export function resolveDeviceEntities(hass, deviceId) {
       entry.device_id !== deviceId ||
       entry.platform !== "candy" ||
       entry.disabled_by ||
-      entry.hidden_by
+      entry.hidden_by ||
+      entry.hidden
     ) {
       continue;
     }
@@ -103,4 +104,29 @@ export function getDeviceDisplayName(hass, deviceId, fallback) {
     return fallback;
   }
   return device.name_by_user || device.name || fallback;
+}
+
+/** Return the localized entity name without its device prefix. */
+export function getEntityDisplayName(hass, entityId) {
+  const entry = hass?.entities?.[entityId];
+  if (entry?.name) {
+    return entry.name;
+  }
+  const state = hass?.states?.[entityId];
+  const device = hass?.devices?.[entry?.device_id];
+  const formatted = state && hass.formatEntityName
+    ? hass.formatEntityName(state, { type: "entity" })
+    : null;
+  const name = formatted && ![device?.name, device?.name_by_user].includes(formatted)
+    ? formatted
+    : state?.attributes?.friendly_name || entry?.original_name || entityId;
+  const prefixes = [device?.name_by_user, device?.name]
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+  for (const prefix of prefixes) {
+    if (name.startsWith(`${prefix} `)) {
+      return name.slice(prefix.length).trim();
+    }
+  }
+  return name;
 }

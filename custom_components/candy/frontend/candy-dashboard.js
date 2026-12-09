@@ -5,6 +5,8 @@
  */
 
 import "./editor.js";
+import "./overview.js";
+import "./surface.js";
 import { localize } from "./i18n.js";
 import {
   buildCandySectionCards,
@@ -24,6 +26,12 @@ function isCardVisible(visibility, hass) {
     return true;
   }
   return visibility.every((cond) => {
+    if (cond.condition === "or") {
+      return cond.conditions.some((item) => isCardVisible([item], hass));
+    }
+    if (cond.condition === "and") {
+      return isCardVisible(cond.conditions, hass);
+    }
     if (cond.condition !== "state") {
       return true;
     }
@@ -51,7 +59,7 @@ class CandyApplianceSectionStrategy extends HTMLElement {
       compact: false,
       show_status: true,
       show_controls: true,
-      show_options: true,
+      show_options: false,
       show_maintenance: true,
       show_statistics: false,
     };
@@ -95,6 +103,7 @@ class CandyApplianceCard extends HTMLElement {
     this._configKey = JSON.stringify(this._config);
     this._hass = null;
     this._lastEntitiesRef = null;
+    this._lastDevicesRef = null;
     this._lastLang = null;
     this._entries = [];
     this._buildInFlight = false;
@@ -107,7 +116,7 @@ class CandyApplianceCard extends HTMLElement {
       compact: false,
       show_status: true,
       show_controls: true,
-      show_options: true,
+      show_options: false,
       show_maintenance: true,
       show_statistics: false,
     };
@@ -127,8 +136,9 @@ class CandyApplianceCard extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     const entitiesChanged = this._lastEntitiesRef !== hass?.entities;
+    const devicesChanged = this._lastDevicesRef !== hass?.devices;
     const langChanged = this._lastLang !== hass?.language;
-    if (entitiesChanged || langChanged) {
+    if (entitiesChanged || devicesChanged || langChanged) {
       this._ensureCards();
       return;
     }
@@ -169,6 +179,7 @@ class CandyApplianceCard extends HTMLElement {
     this._buildInFlight = true;
     try {
       const builtEntitiesRef = this._hass.entities;
+      const builtDevicesRef = this._hass.devices;
       const builtLang = this._hass.language;
       const cardConfigs = buildCandySectionCards(this._config, this._hass);
       const helpers = await window.loadCardHelpers();
@@ -180,6 +191,7 @@ class CandyApplianceCard extends HTMLElement {
       style.textContent = `
         :host {
           display: block;
+          container-type: inline-size;
         }
         .candy-grid {
           display: grid;
@@ -189,6 +201,11 @@ class CandyApplianceCard extends HTMLElement {
         }
         .candy-grid-item {
           min-width: 0;
+        }
+        @container (max-width: 340px) {
+          .candy-grid-item {
+            grid-column: 1 / -1 !important;
+          }
         }
       `;
 
@@ -217,6 +234,7 @@ class CandyApplianceCard extends HTMLElement {
       this.shadowRoot.replaceChildren(style, container);
       this._entries = entries;
       this._lastEntitiesRef = builtEntitiesRef;
+      this._lastDevicesRef = builtDevicesRef;
       this._lastLang = builtLang;
     } catch (err) {
       const errorCard = document.createElement("ha-alert");

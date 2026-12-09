@@ -35,7 +35,7 @@ export const CONFIG_SCHEMA = [
   },
   {
     name: "show_options",
-    default: true,
+    default: false,
     selector: { boolean: {} },
   },
   {
@@ -119,7 +119,7 @@ class CandyApplianceSectionEditor extends HTMLElement {
       compact: false,
       show_status: true,
       show_controls: true,
-      show_options: true,
+      show_options: false,
       show_maintenance: true,
       show_statistics: false,
       ...this._config,

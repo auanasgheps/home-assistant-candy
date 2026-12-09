@@ -72,6 +72,10 @@ def test_frontend_js_files_and_translation_keys_valid() -> None:
         "editor.js",
         "i18n.js",
         "layouts.js",
+        "presentation.js",
+        "overview.js",
+        "overview-config.js",
+        "surface.js",
         "resolver.js",
     ]
     for filename in expected_files:
@@ -118,8 +122,8 @@ def test_frontend_layouts_section_placement_and_domains() -> None:
     """Verify critical domain accuracy and logical section placement in layouts.js."""
     layouts_js = (FRONTEND_DIR / "layouts.js").read_text(encoding="utf-8")
 
-    # wash_program_description is a SensorEntity (in select.py), never a select.* entity
-    assert '"sensor.wash_program_description"' in layouts_js
+    # Program descriptions are available on the device page, not repeated in the daily layout.
+    assert '"sensor.wash_program_description"' not in layouts_js
     assert '"select.wash_program_description"' not in layouts_js
 
     # wash_nfc_switch ("Special programs") alters wash_program_select, so it belongs in Controls
@@ -141,7 +145,7 @@ def test_frontend_layouts_section_placement_and_domains() -> None:
     assert "cfg.show_controls &&" in wine_block
     assert "cfg.show_options" not in wine_block
     assert '"section_controls"' in wine_block
-    assert '"section_maintenance"' in wine_block
+    assert "pushMaintenanceSection" in wine_block
 
 
 def test_frontend_compact_mode_configuration_and_i18n() -> None:
