@@ -164,7 +164,3 @@ venv/*
 .prettierignore
 .prettierrc
 .prettierignore
-
-# Local browser validation samples
-/tests/frontend.html
-/tests/frontend.test.js
