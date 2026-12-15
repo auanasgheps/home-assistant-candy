@@ -129,6 +129,7 @@ export function presentCards(cards, hass, resolved, config) {
     }
   }
   let rows = [];
+  let maintenanceSection = false;
   const flushRows = () => {
     if (rows.length) {
       presented.push(surfaceCard(rowCard(rows), rows.some((row) => row.entity.startsWith("select.")) ? "violet" : "teal"));
@@ -140,6 +141,9 @@ export function presentCards(cards, hass, resolved, config) {
       continue;
     }
     const card = { ...original };
+    if (card.type === "heading") {
+      maintenanceSection = card.icon === "mdi:wrench";
+    }
     if (card.entity) {
       card.name = entityName(hass, card.entity, resolved);
     }
@@ -183,9 +187,16 @@ export function presentCards(cards, hass, resolved, config) {
       card.hide_state = true;
       card.icon_tap_action = card.tap_action;
       card.hold_action = { action: "more-info" };
+      if (maintenanceSection) {
+        const key = hass.entities[card.entity].translation_key;
+        card.color = "teal";
+        card.icon = key.includes("reset") ? "mdi:restart"
+          : key.includes("checkup") ? "mdi:stethoscope" : "mdi:spray-bottle";
+        card.grid_options = { columns: 12, rows: "auto" };
+      }
     }
     const accent = domain === "button"
-      ? card.entity.includes("stop") ? "red" : card.entity.includes("pause") ? "amber" : "blue"
+      ? maintenanceSection ? "maintenance" : card.entity.includes("stop") ? "red" : card.entity.includes("pause") ? "amber" : "blue"
       : domain === "number" ? "violet" : "blue";
     presented.push(card.type === "tile" ? surfaceCard(card, accent) : card);
   }

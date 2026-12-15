@@ -5,6 +5,7 @@ const ACCENTS = {
   violet: "var(--purple-color, #926bc7)",
   amber: "var(--amber-color, #ffc107)",
   red: "var(--red-color, #f44336)",
+  maintenance: "var(--teal-color, #009688)",
 };
 
 class CandySurfaceCard extends HTMLElement {
@@ -42,6 +43,7 @@ class CandySurfaceCard extends HTMLElement {
     if (config !== this._config) {
       return;
     }
+    this.setAttribute("data-accent", config.accent);
     const style = document.createElement("style");
     style.textContent = `
       :host {
@@ -61,8 +63,32 @@ class CandySurfaceCard extends HTMLElement {
       :host(:focus-within) {
         --ha-card-border-color: var(--primary-color);
       }
+      :host([data-accent="maintenance"]) {
+        --ha-card-background: color-mix(in srgb,
+          var(--candy-accent) 24%, var(--card-background-color, white));
+        --ha-card-border-color: color-mix(in srgb, var(--candy-accent) 70%, var(--divider-color));
+        --ha-card-border-width: 2px;
+        --ha-card-box-shadow: 0 3px 0 color-mix(in srgb,
+          var(--candy-accent) 45%, var(--divider-color)), 0 5px 12px rgb(0 0 0 / 10%);
+        cursor: pointer;
+        transition: transform 120ms ease;
+      }
+      :host([data-accent="maintenance"]:hover) {
+        transform: translateY(-1px);
+      }
+      :host([data-accent="maintenance"]:active) {
+        transform: translateY(1px);
+      }
+      :host([data-accent="maintenance"]:focus-within) {
+        outline: 2px solid var(--primary-color);
+        outline-offset: 3px;
+        border-radius: 20px;
+      }
       @media (prefers-reduced-motion: reduce) {
-        :host { --ha-animation-duration-normal: 0ms; }
+        :host { --ha-animation-duration-normal: 0ms; transition: none; }
+        :host([data-accent="maintenance"]) { transition: none; }
+        :host([data-accent="maintenance"]:hover),
+        :host([data-accent="maintenance"]:active) { transform: none; }
       }
     `;
     const child = helpers.createCardElement(config.card);

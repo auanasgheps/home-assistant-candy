@@ -1,0 +1,49 @@
+<template>
+  <style>
+    .gallery { box-sizing: border-box; min-height: 100vh; padding: 28px; background: var(--primary-background-color); color: var(--primary-text-color); font-family: Roboto, sans-serif; }
+    .gallery * { box-sizing: border-box; }
+    .gallery h1 { margin: 0 0 8px; font-size: 28px; }
+    .gallery p { margin: 0 0 16px; line-height: 1.5; color: var(--secondary-text-color); }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin: 20px 0; padding: 16px; border: 1px solid var(--divider-color); border-radius: 16px; background: var(--card-background-color); }
+    .toolbar label { display: flex; gap: 8px; align-items: center; min-height: 44px; }
+    .toolbar select, .gallery button { min-height: 44px; padding: 8px 12px; border: 1px solid var(--divider-color); border-radius: 10px; background: var(--card-background-color); color: var(--primary-text-color); font: inherit; }
+    .gallery button { cursor: pointer; }
+    .gallery input { width: 20px; height: 20px; accent-color: var(--primary-color); }
+    .gallery :is(button, select, input, summary):focus-visible { outline: 2px solid var(--primary-color); outline-offset: 3px; }
+    .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--preview-width)), 1fr)); gap: 24px; align-items: start; }
+    .scenario { min-width: 0; padding: 16px; border: 1px solid var(--divider-color); border-radius: 22px; background: var(--card-background-color); }
+    .scenario h2 { margin: 0 0 8px; font-size: 17px; }
+    .scenario .description { font-size: 13px; min-height: 40px; }
+    .scenario details { margin-top: 16px; }
+    .scenario summary { cursor: pointer; min-height: 44px; padding: 12px 0; color: var(--primary-color); }
+    .scenario pre { overflow: auto; max-height: 360px; font-size: 12px; }
+    .gallery dialog { max-width: min(600px, 90vw); border: 1px solid var(--divider-color); border-radius: 18px; background: var(--card-background-color); color: var(--primary-text-color); }
+    .gallery dialog pre { max-height: 60vh; overflow: auto; white-space: pre-wrap; }
+    #activity { min-height: 24px; }
+    @media (max-width: 600px) { .gallery { padding: 12px; } .toolbar { gap: 8px; } .toolbar label { flex-wrap: wrap; } .gallery-grid { gap: 16px; } .scenario { padding: 12px; } }
+  </style>
+  <main class="gallery" style="--preview-width: 380px">
+    <h1>Candy appliance gallery</h1>
+    <p>Current cards with simulated appliance states. Controls update only this preview. Native controls load from the Home Assistant demo.</p>
+    <p>Family fixtures include supported features across models; individual appliances may expose fewer features. State labels come from the current integration.</p>
+    <div class="toolbar" aria-label="Preview settings">
+      <label>Appliance <select id="family"><option value="all">All appliances</option></select></label>
+      <label>Scenario <select id="scenario"><option value="all">All states</option></select></label>
+      <label>Theme <select id="theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
+      <label>Card width <select id="width"><option value="380">Desktop</option><option value="300">Narrow / mobile</option></select></label>
+      <label><input id="compact" type="checkbox">Compact</label>
+      <label><input id="controls" type="checkbox" checked>Controls</label>
+      <label><input id="options" type="checkbox">Options</label>
+      <label><input id="maintenance" type="checkbox" checked>Maintenance</label>
+      <button id="reset" type="button">Reset fixtures</button>
+    </div>
+    <p id="count" role="status" aria-live="polite"></p>
+    <p id="activity" role="status" aria-live="polite">Choose a state or use a card control to validate it.</p>
+    <div class="gallery-grid"></div>
+    <dialog aria-labelledby="entity-title">
+      <h2 id="entity-title">Simulated entity</h2>
+      <pre></pre>
+      <form method="dialog"><button>Close</button></form>
+    </dialog>
+  </main>
+</template>
