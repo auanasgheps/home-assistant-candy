@@ -2,6 +2,7 @@
 import { localize } from "./i18n.js";
 
 const WASH_CHIPS = [
+  { key: "sensor.wash_cycle_capacity", icon: "mdi:weight-kilogram", color: "violet", label: "label_capacity", show_name: true },
   { key: "sensor.wash_liquid_detergent", icon: "mdi:circle-half-full", color: "blue", label: "chip_liquid", show_name: true },
   { key: "sensor.wash_powder_detergent", icon: "mdi:circle-half-full", color: "teal", label: "chip_powder", show_name: true },
   { key: "sensor.wash_estimated_duration", icon: "mdi:clock-outline", color: "violet", section: "show_controls" },

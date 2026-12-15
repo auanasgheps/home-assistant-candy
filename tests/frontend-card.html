@@ -1,0 +1,97 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Candy card regression checks</title>
+<pre id="result">Running</pre>
+<script type="module">
+const result = document.querySelector("#result");
+try {
+  const { buildCandySectionCards } = await import("../custom_components/candy/frontend/layouts.js");
+  await import("../custom_components/candy/frontend/candy-dashboard.js");
+  let checks = 0;
+  function check(value, message) {
+    if (!value) throw new Error(message);
+    checks++;
+  }
+  const hass = { language: "en", entities: {}, states: {}, devices: {} };
+  function add(key, state, attributes) {
+    const [domain, translation_key] = key.split(".");
+    hass.entities[key] = { entity_id: key, translation_key, device_id: "washer", platform: "candy" };
+    hass.states[key] = { state, attributes };
+  }
+  add("sensor.washing_machine", "washing", {});
+  add("sensor.wash_cycle_capacity", "8", { unit_of_measurement: "kg" });
+  for (const key of ["select.wash_program_select", "select.wash_temp_select", "select.wash_spin_select", "number.wash_delay_number", "switch.wash_nfc_switch"]) {
+    add(key, "unavailable", {});
+  }
+  add("button.wash_pause_button", "unknown", {});
+  add("button.wash_resume_button", "unavailable", {});
+  add("button.wash_stop_button", "2026-12-15T12:00:00Z", {});
+  add("sensor.wash_maint_full_checkup", "20", {});
+  add("button.wash_maint_full_checkup_reset", "2026-12-15T12:00:00Z", {});
+  const config = { device_id: "washer" };
+  const cards = buildCandySectionCards(config, hass);
+  const overview = cards.find((card) => card.type === "custom:candy-overview-card");
+  check(overview.chips.some((chip) => chip.entity === "sensor.wash_cycle_capacity"), "Load chip is missing");
+  const hero = document.createElement("candy-overview-card");
+  hero.style.width = "300px";
+  hero.setConfig(overview);
+  hero.hass = hass;
+  document.body.append(hero);
+  const load = hero.shadowRoot.querySelector(".chip");
+  check(load.textContent.includes("Max. load 8 kg") && !load.hidden, "Load is hidden during washing");
+  check(load.getBoundingClientRect().height >= 44, "Load chip touch target is too small");
+  check(hero.scrollWidth <= 300, "Overview overflows a narrow card");
+  load.focus();
+  check(hero.shadowRoot.activeElement === load, "Load chip cannot receive keyboard focus");
+  let entityId;
+  hero.addEventListener("hass-more-info", (event) => { entityId = event.detail.entityId; });
+  load.click();
+  check(entityId === "sensor.wash_cycle_capacity", "Load chip does not open entity details");
+  hass.states["sensor.wash_cycle_capacity"].state = "unknown";
+  hero.hass = hass;
+  check(load.hidden, "Unknown load is displayed as a valid value");
+  hass.states["sensor.wash_cycle_capacity"].state = "8";
+  hero.hass = hass;
+  check(!load.hidden, "Load chip does not recover on a state update");
+
+  // Native HA controls are stubbed; the real card's visibility handling runs.
+  window.loadCardHelpers = async () => ({ createCardElement: () => document.createElement("div") });
+  const appliance = document.createElement("candy-appliance-card");
+  appliance.setConfig(config);
+  appliance.hass = hass;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  function entry(entity) {
+    return appliance._entries.find((item) => item.config.card?.entity === entity || item.config.card?.entities?.some((row) => (row.row || row).entity === entity));
+  }
+  for (const key of ["select.wash_program_select", "select.wash_temp_select", "select.wash_spin_select", "number.wash_delay_number", "switch.wash_nfc_switch", "button.wash_pause_button", "button.wash_stop_button", "sensor.wash_maint_full_checkup"]) {
+    check(entry(key)?.wrapper.style.display !== "none" && entry(key), `${key} is hidden during washing`);
+  }
+  check(entry("button.wash_resume_button").wrapper.style.display === "none", "Unavailable action button is shown");
+  const counter = entry("sensor.wash_maint_full_checkup").config.card;
+  check(!counter.hide_state && !counter.visibility, "Maintenance cycles are hidden until due");
+  for (const state of ["0", "20"]) {
+    hass.states["sensor.wash_maint_full_checkup"].state = state;
+    appliance.hass = hass;
+    check(entry("sensor.wash_maint_full_checkup").wrapper.style.display !== "none", "Maintenance depends on due state");
+  }
+  const hidden = buildCandySectionCards({ ...config, show_maintenance: false }, hass);
+  check(!JSON.stringify(hidden).includes("wash_maint_full_checkup"), "Maintenance toggle is ignored");
+  const noControls = buildCandySectionCards({ ...config, show_controls: false }, hass);
+  check(!noControls.some((card) => card.card?.entity === "select.wash_program_select"), "Controls toggle is ignored");
+  check(noControls.find((card) => card.type === "custom:candy-overview-card").chips.some((chip) => chip.entity === "sensor.wash_cycle_capacity"), "Load chip depends on controls toggle");
+  for (const family of ["dishwasher", "tumble_dryer"]) {
+    hass.entities = {};
+    hass.states = {};
+    add(`sensor.${family}`, "idle", {});
+    const key = family === "dishwasher" ? "sensor.dishwasher_maint_full_checkup" : "binary_sensor.clean_filter";
+    add(key, family === "dishwasher" ? "30" : "off", {});
+    const familyCards = buildCandySectionCards(config, hass);
+    check(familyCards.some((card) => card.heading === "Maintenance"), `${family} maintenance heading is missing`);
+    check(familyCards.some((card) => card.card?.entity === key && !card.visibility), `${family} maintenance is hidden`);
+    check(!buildCandySectionCards({ ...config, show_maintenance: false }, hass).some((card) => card.card?.entity === key), `${family} maintenance toggle is ignored`);
+  }
+  result.textContent = `PASS: ${checks} checks`;
+} catch (error) {
+  result.textContent = `FAIL: ${error.stack}`;
+}
+</script>

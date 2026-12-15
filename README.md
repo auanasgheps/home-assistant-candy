@@ -46,7 +46,7 @@ Full Control mode turns the integration into an interactive remote panel for **w
 - **Proactive Maintenance & Diagnostics:** Cycle-based reminders for washing machines (Full Check-up, Limescale cleaning, Filter care), live hardware alerts for tumble dryers (lint filter and water tank full), and electronic self check-up.
 - **Vendor Troubleshooting:** Automatic Home Assistant notifications with authentic step-by-step guidance when the appliance encounters a fault.
 - **Built-in Appliance Dashboards:** Zero-dependency automatic **Candy Appliance** dashboard section (and card) with a prominent status panel, colored information chips, and native controls on tinted surfaces. Pick your Candy device and toggle Status, Controls, Options, Maintenance, Statistics, or **Compact Mode** for mobile/overview views.
-  The default layout focuses on daily use: cycle information, program settings, and available actions. Extra options and statistics are opt-in; maintenance appears when care is due or a warning is active. Technical diagnostics remain on the device page.
+  The default layout focuses on daily use: cycle information, program settings, and available actions. Extra options and statistics are opt-in; maintenance shows remaining cycles and care controls, and can be hidden in the card editor. Technical diagnostics remain on the device page.
 - **Smart Safety Gating:** Automatically disables controls when manual or local operation takes precedence.
 
 📖 **For detailed instructions, appliance workflows, and safety rules, see the [Remote Control Guide](docs/remote-control.md).**
