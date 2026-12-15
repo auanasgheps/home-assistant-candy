@@ -35,17 +35,22 @@ async def async_register_frontend(hass: HomeAssistant) -> None:
         return
 
     frontend_dir = Path(__file__).parent / "frontend"
-    if not frontend_dir.is_dir():
+    if not await hass.async_add_executor_job(frontend_dir.is_dir):
         _LOGGER.warning("Candy frontend directory not found at %s", frontend_dir)
         return
 
+    version = await hass.async_add_executor_job(_read_manifest_version)
+    versioned_url_base = f"{URL_BASE}/{version}"
     if hass.http is not None:
         await hass.http.async_register_static_paths(
-            [StaticPathConfig(URL_BASE, str(frontend_dir), cache_headers=True)]
+            [
+                StaticPathConfig(
+                    versioned_url_base, str(frontend_dir), cache_headers=True
+                )
+            ]
         )
 
-    version = _read_manifest_version()
-    js_url = f"{URL_BASE}/{ENTRYPOINT_FILENAME}?v={version}"
+    js_url = f"{versioned_url_base}/{ENTRYPOINT_FILENAME}"
     if "frontend" in hass.config.components:
         try:
             frontend.add_extra_js_url(hass, js_url)

@@ -183,7 +183,7 @@ class CandyOverviewCard extends HTMLElement {
     if (program) {
       const subtitle = document.createElement("span");
       subtitle.className = "program";
-      subtitle.textContent = formatState(hass, program);
+      subtitle.textContent = program.attributes.program_name || formatState(hass, program);
       info.append(subtitle);
     }
     this._hero.replaceChildren(icon, info);

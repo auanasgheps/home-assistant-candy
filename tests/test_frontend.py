@@ -29,7 +29,8 @@ async def test_async_register_frontend_registers_once(hass: HomeAssistant) -> No
     hass.config.components.add("frontend")
 
     manifest = json.loads((CANDY_DIR / "manifest.json").read_text(encoding="utf-8"))
-    expected_url = f"{URL_BASE}/candy-dashboard.js?v={manifest['version']}"
+    versioned_url_base = f"{URL_BASE}/{manifest['version']}"
+    expected_url = f"{versioned_url_base}/candy-dashboard.js"
 
     with patch(
         "custom_components.candy.frontend.frontend.add_extra_js_url"
@@ -40,11 +41,45 @@ async def test_async_register_frontend_registers_once(hass: HomeAssistant) -> No
     assert hass.http.async_register_static_paths.await_count == 1
     configs = hass.http.async_register_static_paths.await_args.args[0]
     assert len(configs) == 1
-    assert configs[0].url_path == URL_BASE
+    assert configs[0].url_path == versioned_url_base
     assert Path(configs[0].path) == FRONTEND_DIR
 
     mock_add_js.assert_called_once_with(hass, expected_url)
     assert hass.data[DATA_KEY_FRONTEND_REGISTERED] is True
+
+
+async def test_frontend_filesystem_operations_run_in_executor(
+    hass: HomeAssistant,
+) -> None:
+    """Frontend setup delegates filesystem operations to the HA executor."""
+    hass.http = MagicMock()
+    hass.http.async_register_static_paths = AsyncMock()
+    hass.config.components.add("frontend")
+    with (
+        patch(
+            "custom_components.candy.frontend.Path.is_dir",
+            return_value=True,
+        ) as mock_is_dir,
+        patch(
+            "custom_components.candy.frontend._read_manifest_version",
+            return_value="1.9.0",
+        ) as mock_read_version,
+        patch.object(
+            hass, "async_add_executor_job", wraps=hass.async_add_executor_job
+        ) as mock_executor,
+        patch(
+            "custom_components.candy.frontend.frontend.add_extra_js_url"
+        ) as mock_add_js,
+    ):
+        await async_register_frontend(hass)
+
+    mock_is_dir.assert_called_once_with()
+    mock_read_version.assert_called_once_with()
+    mock_executor.assert_any_call(mock_is_dir)
+    mock_executor.assert_any_call(mock_read_version)
+    configs = hass.http.async_register_static_paths.await_args.args[0]
+    assert configs[0].url_path == f"{URL_BASE}/1.9.0"
+    mock_add_js.assert_called_once_with(hass, f"{URL_BASE}/1.9.0/candy-dashboard.js")
 
 
 async def test_async_register_frontend_without_frontend_component(

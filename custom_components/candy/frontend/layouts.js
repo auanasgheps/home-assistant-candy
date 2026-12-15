@@ -22,8 +22,13 @@ const APPLIANCE_ICONS = {
 const WASH_OPTION_SWITCH_KEYS = [
   "switch.wash_steam_switch",
   "switch.wash_option_prewash",
+  "switch.wash_option_hygiene",
   "switch.wash_option_anticrease",
+  "switch.wash_option_goodnight",
   "switch.wash_option_rinse_1",
+  "switch.wash_option_rinse_2",
+  "switch.wash_option_rinse_3",
+  "switch.wash_option_acquaplus",
 ];
 
 const WASH_AUTODOSE_SWITCH_KEYS = [
@@ -411,6 +416,11 @@ function buildWashSection(cards, hass, cfg, resolved) {
 
   if (cfg.show_options) {
     const optionCards = [];
+    pushAvailableIfPresent(optionCards, byKey, "select.wash_soil_select", {
+      columns: 6,
+      features: [{ type: "select-options" }],
+      visibility: notOffVis,
+    });
     for (const key of WASH_OPTION_SWITCH_KEYS) {
       pushAvailableIfPresent(optionCards, byKey, key, {
         columns: 6,

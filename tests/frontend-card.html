@@ -79,6 +79,29 @@ try {
   const noControls = buildCandySectionCards({ ...config, show_controls: false }, hass);
   check(!noControls.some((card) => card.card?.entity === "select.wash_program_select"), "Controls toggle is ignored");
   check(noControls.find((card) => card.type === "custom:candy-overview-card").chips.some((chip) => chip.entity === "sensor.wash_cycle_capacity"), "Load chip depends on controls toggle");
+
+  const restoredOptions = [
+    "select.wash_soil_select", "switch.wash_option_hygiene",
+    "switch.wash_option_goodnight", "switch.wash_option_rinse_2",
+    "switch.wash_option_rinse_3", "switch.wash_option_acquaplus",
+  ];
+  hass.states["sensor.washing_machine"].state = "idle";
+  for (const key of restoredOptions) {
+    add(key, key.startsWith("select.") ? "1" : "off", {});
+  }
+  appliance.setConfig({ ...config, show_options: true });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  for (const key of restoredOptions) {
+    check(entry(key) && entry(key).wrapper.style.display !== "none", `${key} is missing from options`);
+    hass.states[key].state = "unavailable";
+  }
+  appliance.hass = hass;
+  for (const key of restoredOptions) {
+    check(entry(key).wrapper.style.display === "none", `${key} remains visible when options are unavailable`);
+  }
+  const disabledOptions = JSON.stringify(buildCandySectionCards(config, hass));
+  check(restoredOptions.every((key) => !disabledOptions.includes(key)), "Options toggle is ignored");
+
   for (const family of ["dishwasher", "tumble_dryer"]) {
     hass.entities = {};
     hass.states = {};
@@ -89,6 +112,25 @@ try {
     check(familyCards.some((card) => card.heading === "Maintenance"), `${family} maintenance heading is missing`);
     check(familyCards.some((card) => card.card?.entity === key && !card.visibility), `${family} maintenance is hidden`);
     check(!buildCandySectionCards({ ...config, show_maintenance: false }, hass).some((card) => card.card?.entity === key), `${family} maintenance toggle is ignored`);
+  }
+
+  hass.states["sensor.tumble_dryer"].state = "drying";
+  add("sensor.tumble_program", "3", { program_name: "Cottons" });
+  add("select.dryer_program_select", "unavailable", {});
+  for (const compact of [false, true]) {
+    const dryerOverview = buildCandySectionCards({ ...config, compact }, hass)
+      .find((card) => card.type === "custom:candy-overview-card");
+    const dryer = document.createElement("candy-overview-card");
+    dryer.setConfig(dryerOverview);
+    dryer.hass = hass;
+    check(dryer.shadowRoot.querySelector(".program").textContent === "Cottons", "Dryer shows its program number instead of its name");
+    hass.states["sensor.tumble_program"].attributes.program_name = "Coton";
+    dryer.hass = hass;
+    check(dryer.shadowRoot.querySelector(".program").textContent === "Coton", "Dryer program name does not update");
+    delete hass.states["sensor.tumble_program"].attributes.program_name;
+    dryer.hass = hass;
+    check(dryer.shadowRoot.querySelector(".program").textContent === "3", "Dryer without a catalog loses its program state");
+    hass.states["sensor.tumble_program"].attributes.program_name = "Cottons";
   }
   result.textContent = `PASS: ${checks} checks`;
 } catch (error) {
