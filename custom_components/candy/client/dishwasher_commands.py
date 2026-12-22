@@ -10,6 +10,8 @@ DISHWASHER_UNSUPPORTED_STATISTICS_INTERFACES: frozenset[str] = frozenset(
     {
         # Verified via Hoover HDIN 2L360PB (PCAP + isolated probe, issue #29)
         "AXI_BI_LED",
+        # Verified via Rosières RDIN 2D622PB-47E (live debug logs + cloud catalog, issue #46)
+        "NAUTILUS_BI_DIGIT_NEL",
     }
 )
 
@@ -47,7 +49,7 @@ def is_modern_dishwasher(interface_type: str | None) -> bool:
     up = interface_type.upper()
     if "_AD" in up or "RED_DEVIL" in up:
         return False
-    return any(term in up for term in ("BRAVA", "DW_WIFI", "AXI", "SMOOTH"))
+    return any(term in up for term in ("BRAVA", "DW_WIFI", "AXI", "SMOOTH", "NAUTILUS"))
 
 
 class DishwasherCommandBuilder(ABC):

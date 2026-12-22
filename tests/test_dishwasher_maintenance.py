@@ -476,3 +476,58 @@ async def test_axi_bi_led_skips_statistics_and_lifetime_cycles_r8(
     memo_state = hass.states.get(memo_entity_id)
     assert memo_state is not None
     assert memo_state.state == "on"
+
+
+async def test_nautilus_bi_digit_nel_skips_statistics_and_lifetime_cycles_r8(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """Verify NAUTILUS_BI_DIGIT_NEL skips statistics polling and does not treat r8 as cycle count."""
+    status = _make_status_json(
+        _READY_FIXTURE,
+        {
+            "StatoWiFi": "1",
+            "StatoDWash": "2",
+            "r8": "0",
+        },
+    )
+    entry = await init_integration(
+        hass,
+        aioclient_mock,
+        status,
+        None,
+        {
+            CONF_KEY_INTERFACE_TYPE: "NAUTILUS_BI_DIGIT_NEL",
+            CONF_KEY_IS_DISHWASHER: True,
+            CONF_KEY_MAINTENANCE_ENABLED: True,
+        },
+    )
+
+    assert hass.data[DOMAIN][entry.entry_id].get(DATA_KEY_STATS_COORDINATOR) is None
+    assert not any("Statistics" in str(call[1]) for call in aioclient_mock.mock_calls)
+
+    registry = er.async_get(hass)
+    assert (
+        registry.async_get_entity_id(
+            "sensor",
+            DOMAIN,
+            UNIQUE_ID_DISHWASHER_TOTAL_CYCLES.format(entry.entry_id),
+        )
+        is None
+    )
+    assert (
+        registry.async_get_entity_id(
+            "sensor",
+            DOMAIN,
+            UNIQUE_ID_DISHWASHER_LIFETIME_CYCLES.format(entry.entry_id),
+        )
+        is None
+    )
+    memo_entity_id = registry.async_get_entity_id(
+        "binary_sensor",
+        DOMAIN,
+        UNIQUE_ID_DISHWASHER_REMEMBER_LAST_CYCLE.format(entry.entry_id),
+    )
+    assert memo_entity_id is not None
+    memo_state = hass.states.get(memo_entity_id)
+    assert memo_state is not None
+    assert memo_state.state == "off"

@@ -337,6 +337,7 @@ def test_supports_scheduled_checkup(
         ("DW_WIFI_BI", 15),
         ("AXI_BI_LED", 15),
         ("AXI_FS_SMOOTH_OD", 15),
+        ("NAUTILUS_BI_DIGIT_NEL", 15),
         ("DishwasherInterfaceTypeFSTouch", 15),
         ("DW_NFC_DIGIT_FS", 15),
     ],
@@ -483,9 +484,11 @@ def test_dishwasher_program_description_resolution_fallbacks() -> None:
 
 
 def test_supports_dishwasher_statistics() -> None:
-    """Verify supports_dishwasher_statistics excludes legacy and AXI_BI_LED models."""
+    """Verify supports_dishwasher_statistics excludes legacy and unsupported models."""
     assert supports_dishwasher_statistics("AXI_BI_LED") is False
     assert supports_dishwasher_statistics("axi_bi_led") is False
+    assert supports_dishwasher_statistics("NAUTILUS_BI_DIGIT_NEL") is False
+    assert supports_dishwasher_statistics("nautilus_bi_digit_nel") is False
     assert supports_dishwasher_statistics("DishwasherInterfaceTypeBuiltIn") is False
     assert supports_dishwasher_statistics("DishwasherInterfaceTypeFSTouch") is False
     assert supports_dishwasher_statistics("BRAVA_BI_DIGIT_OD") is True
