@@ -880,44 +880,15 @@ def test_handle_provision_ble_cli_scan(
 def test_handle_wizard_softap(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
 ) -> None:
-    """Test interactive wizard with SoftAP choice."""
+    """Test interactive wizard with SoftAP choice using reordered transport-first flow."""
     inputs = iter(
         [
-            "",  # Step 1: Press enter
+            "",  # Step 1: Press enter (pairing mode)
             "1",  # Step 2: SoftAP mode
-            "MyHomeNet",  # target SSID
-            "Candy_Lavatrice_4455",  # softap SSID
+            "",  # Accept detected SoftAP SSID
             "n",  # is_bianca
             "n",  # unencrypted
-            "",  # press enter when connected
-            "n",  # sync cloud
-        ]
-    )
-    monkeypatch.setattr("builtins.input", lambda _: next(inputs))
-    monkeypatch.setattr("getpass.getpass", lambda _: "mypassword")
-
-    with patch(
-        "appliance_manager.provision_softap",
-        return_value={"response": "SUCCESS"},
-    ):
-        args = argparse.Namespace(timeout=5.0)
-        mgr.handle_wizard(args)
-
-    out = capsys.readouterr().out
-    assert "PROVISIONING SUCCESSFUL!" in out
-    assert "Wizard complete!" in out
-
-
-def test_handle_wizard_ble(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
-) -> None:
-    """Test interactive wizard with BLE choice."""
-    inputs = iter(
-        [
-            "",  # Step 1: Press enter
-            "2",  # Step 2: BLE mode
             "MyHomeNet",  # target SSID
-            "1",  # select appliance 1
             "n",  # sync cloud
         ]
     )
@@ -925,6 +896,83 @@ def test_handle_wizard_ble(
     monkeypatch.setattr("getpass.getpass", lambda _: "mypassword")
 
     with (
+        patch(
+            "appliance_manager.detect_current_wifi_ssid",
+            return_value="WIFIWASHMACHINE-4455",
+        ),
+        patch("appliance_manager.probe_softap_endpoint", return_value=True),
+        patch(
+            "appliance_manager.provision_softap",
+            return_value={"response": "SUCCESS"},
+        ) as mock_prov,
+    ):
+        args = argparse.Namespace(timeout=5.0)
+        mgr.handle_wizard(args)
+
+    mock_prov.assert_called_once()
+    assert mock_prov.call_args[0][2] == "WIFIWASHMACHINE-4455"
+    out = capsys.readouterr().out
+    assert "PROVISIONING SUCCESSFUL!" in out
+    assert "Wizard complete!" in out
+
+
+def test_handle_wizard_softap_warns_matching_ssid(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    """Test wizard warns and lets user re-enter when target SSID matches SoftAP SSID."""
+    inputs = iter(
+        [
+            "",  # Step 1: pairing mode
+            "1",  # SoftAP mode
+            "",  # accept detected SoftAP SSID
+            "n",  # is_bianca
+            "n",  # unencrypted
+            "WIFIWASHMACHINE-4455",  # accidentally enters SoftAP SSID as target
+            "n",  # decline confirmation
+            "MyHomeNet",  # correct target SSID
+            "n",  # sync cloud
+        ]
+    )
+    monkeypatch.setattr("builtins.input", lambda _: next(inputs))
+    monkeypatch.setattr("getpass.getpass", lambda _: "mypassword")
+
+    with (
+        patch(
+            "appliance_manager.detect_current_wifi_ssid",
+            return_value="WIFIWASHMACHINE-4455",
+        ),
+        patch("appliance_manager.probe_softap_endpoint", return_value=True),
+        patch(
+            "appliance_manager.provision_softap",
+            return_value={"response": "SUCCESS"},
+        ) as mock_prov,
+    ):
+        args = argparse.Namespace(timeout=5.0)
+        mgr.handle_wizard(args)
+
+    assert mock_prov.call_args[0][5] == "MyHomeNet"
+    out = capsys.readouterr().out
+    assert "PROVISIONING SUCCESSFUL!" in out
+
+
+def test_handle_wizard_ble(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    """Test interactive wizard with BLE choice using reordered transport-first flow."""
+    inputs = iter(
+        [
+            "",  # Step 1: Press enter (pairing mode)
+            "2",  # Step 2: BLE mode
+            "1",  # select appliance 1
+            "MyHomeNet",  # target SSID
+            "n",  # sync cloud
+        ]
+    )
+    monkeypatch.setattr("builtins.input", lambda _: next(inputs))
+    monkeypatch.setattr("getpass.getpass", lambda _: "mypassword")
+
+    with (
+        patch("appliance_manager.check_bleak_available", return_value=True),
         patch(
             "appliance_manager.scan_for_candy_ble_devices",
             new=AsyncMock(return_value=[("11:22:33:44:55:66", "Candy Washer")]),
@@ -947,6 +995,30 @@ def test_handle_wizard_ble(
     assert "Wizard complete!" in out
 
 
+def test_handle_wizard_ble_missing_bleak_exits_early(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    """Test wizard checks bleak availability before asking for Wi-Fi credentials."""
+    inputs = iter(["", "2"])
+    monkeypatch.setattr("builtins.input", lambda _: next(inputs))
+    password_called = False
+
+    def _fail_getpass(_: str) -> str:
+        nonlocal password_called
+        password_called = True
+        return "should_not_be_called"
+
+    monkeypatch.setattr("getpass.getpass", _fail_getpass)
+
+    with patch("appliance_manager.check_bleak_available", return_value=False):
+        args = argparse.Namespace(timeout=5.0)
+        mgr.handle_wizard(args)
+
+    assert not password_called
+    err = capsys.readouterr().err
+    assert "pip install bleak" in err
+
+
 def test_handle_wizard_invalid_choice(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
 ) -> None:
@@ -955,16 +1027,159 @@ def test_handle_wizard_invalid_choice(
         [
             "",  # Step 1: Press enter
             "99",  # Step 2: Invalid
-            "MyHomeNet",
         ]
     )
     monkeypatch.setattr("builtins.input", lambda _: next(inputs))
-    monkeypatch.setattr("getpass.getpass", lambda _: "pass")
 
     args = argparse.Namespace(timeout=5.0)
     mgr.handle_wizard(args)
     out = capsys.readouterr().out
     assert "Invalid choice, exiting." in out
+
+
+def test_parse_os_ssid_outputs() -> None:
+    """Test SSID parsers for Windows netsh, macOS networksetup, and Linux nmcli."""
+    win_out = """
+There is 1 interface on the system:
+
+    Name                   : Wi-Fi
+    State                  : connected
+    SSID                   : Candy_Lavatrice_4455
+    BSSID                  : aa:bb:cc:dd:ee:ff
+"""
+    assert mgr._parse_windows_ssid(win_out) == "Candy_Lavatrice_4455"
+    assert mgr._parse_windows_ssid("State : disconnected") is None
+
+    mac_out = "Current Wi-Fi Network: Hoover_TD_1234\n"
+    assert mgr._parse_macos_ssid(mac_out) == "Hoover_TD_1234"
+    assert (
+        mgr._parse_macos_ssid("You are not associated with an AirPort network.") is None
+    )
+
+    nmcli_out = "no:HomeWiFi\nyes:Candy_DWash_9999\nno:Neighbor\n"
+    assert mgr._parse_nmcli_ssid(nmcli_out) == "Candy_DWash_9999"
+    assert mgr._parse_nmcli_ssid("yes:WIFIWASH\\:1234\n") == "WIFIWASH:1234"
+    assert mgr._parse_nmcli_ssid("no:HomeWiFi\n") is None
+
+
+def test_detect_current_wifi_ssid_platforms(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Test detect_current_wifi_ssid dispatches correctly across OS platforms."""
+    monkeypatch.setattr(sys, "platform", "win32")
+    with patch(
+        "appliance_manager._run_ssid_command",
+        return_value="    SSID                   : Candy_Test_1234\n",
+    ):
+        assert mgr.detect_current_wifi_ssid() == "Candy_Test_1234"
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    with patch(
+        "appliance_manager._run_ssid_command",
+        return_value="Current Wi-Fi Network: Candy_Mac_5678\n",
+    ):
+        assert mgr.detect_current_wifi_ssid() == "Candy_Mac_5678"
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    with patch(
+        "appliance_manager._run_ssid_command",
+        side_effect=["yes:Candy_Linux_0001\n"],
+    ):
+        assert mgr.detect_current_wifi_ssid() == "Candy_Linux_0001"
+
+    with patch(
+        "appliance_manager._run_ssid_command",
+        side_effect=[None, "Candy_Fallback\n"],
+    ):
+        assert mgr.detect_current_wifi_ssid() == "Candy_Fallback"
+
+
+def test_looks_like_softap_ssid() -> None:
+    """Test SoftAP SSID matching against APK-verified rootNetwork prefixes."""
+    assert mgr.looks_like_softap_ssid("WIFIWASHMACHINE-1234") is True
+    assert mgr.looks_like_softap_ssid("CANDYWASHMACHINE-4455") is True
+    assert mgr.looks_like_softap_ssid("WIFITD-5678") is True
+    assert mgr.looks_like_softap_ssid("WIFIDISHWASHING-9012") is True
+    assert mgr.looks_like_softap_ssid("WIFIOVEN-0001") is True
+    assert mgr.looks_like_softap_ssid("CANDYHOB-0002") is True
+    assert mgr.looks_like_softap_ssid("WIFIHOOD-0003") is True
+    assert mgr.looks_like_softap_ssid("WIFIREFRIGERATOR-0004") is True
+    assert mgr.looks_like_softap_ssid("WIFIWINECOOL-0005") is True
+    assert mgr.looks_like_softap_ssid("WIFIVACUUMCLEANER-0006") is True
+    assert mgr.looks_like_softap_ssid("MyHomeFiber5G") is False
+    assert mgr.looks_like_softap_ssid("MyCandyHomeWiFi") is False
+
+
+def test_probe_softap_endpoint() -> None:
+    """Test SoftAP TCP reachability probe."""
+    mock_conn = MagicMock()
+    mock_conn.__enter__.return_value = mock_conn
+    with patch("socket.create_connection", return_value=mock_conn):
+        assert mgr.probe_softap_endpoint("192.168.0.1", 80, 1.0) is True
+
+    with patch("socket.create_connection", side_effect=OSError("timed out")):
+        assert mgr.probe_softap_endpoint("192.168.0.1", 80, 1.0) is False
+
+
+def test_prompt_softap_ready_retry_and_cancel(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    """Test prompt_softap_ready retries on unreachable gateway and supports cancel."""
+    inputs = iter(["", "q"])
+    monkeypatch.setattr("builtins.input", lambda _: next(inputs))
+
+    with (
+        patch("appliance_manager.detect_current_wifi_ssid", return_value=None),
+        patch("appliance_manager.probe_softap_endpoint", return_value=False),
+    ):
+        result = mgr.prompt_softap_ready("192.168.0.1", 80, 1.0)
+
+    assert result is None
+    out = capsys.readouterr().out
+    assert "No active Wi-Fi connection detected" in out
+    assert "Could not reach 192.168.0.1:80" in out
+
+
+def test_prompt_softap_ready_non_softap_override(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    """Test prompt_softap_ready warns on non-SoftAP SSID and allows explicit override."""
+    inputs = iter(["", "y"])
+    monkeypatch.setattr("builtins.input", lambda _: next(inputs))
+
+    with (
+        patch("appliance_manager.detect_current_wifi_ssid", return_value="HomeWiFi"),
+        patch("appliance_manager.probe_softap_endpoint", return_value=True),
+    ):
+        result = mgr.prompt_softap_ready("192.168.0.1", 80, 1.0)
+
+    assert result == "HomeWiFi"
+    out = capsys.readouterr().out
+    assert "does not look like a typical Candy/Hoover setup hotspot" in out
+
+
+def test_handle_provision_softap_warns_matching_ssid(
+    capsys: pytest.CaptureFixture,
+) -> None:
+    """Test handle_provision_softap warns when --softap-ssid equals --target-ssid."""
+    args = argparse.Namespace(
+        softap_ip="192.168.0.1",
+        port=80,
+        softap_ssid="MyHomeWiFi",
+        target_ssid="MyHomeWiFi",
+        target_password="secret",
+        security=3,
+        key="KEY1234567890123",
+        bianca_axi=False,
+        unencrypted=False,
+        timeout=5.0,
+    )
+    with patch(
+        "appliance_manager.provision_softap",
+        return_value={"response": "SUCCESS"},
+    ):
+        mgr.handle_provision_softap(args)
+
+    err = capsys.readouterr().err
+    assert "WARNING: --softap-ssid and --target-ssid are both 'MyHomeWiFi'" in err
 
 
 def test_main_entrypoint(monkeypatch: pytest.MonkeyPatch) -> None:

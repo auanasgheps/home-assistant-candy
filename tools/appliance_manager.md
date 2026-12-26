@@ -52,7 +52,7 @@ Pushes Wi-Fi credentials directly to the appliance's local configuration web ser
 
 ```bash
 python tools/appliance_manager.py provision-softap \
-  --softap-ssid "Candy_Lavatrice_445566" \
+  --softap-ssid "WIFIWASHMACHINE-4455" \
   --target-ssid "MyHomeNetwork" \
   [--target-password "MySecretPassword"] \
   [--softap-ip "192.168.0.1"] \
@@ -64,7 +64,7 @@ python tools/appliance_manager.py provision-softap \
 ```
 
 #### Parameters:
-* `--softap-ssid` *(Required)*: The exact SSID broadcasted by the machine (e.g. `Candy_Lavatrice_...` or `WIFI_CONFIG_...`). Used to calculate the temporary XOR encryption key.
+* `--softap-ssid` *(Required)*: The exact SSID broadcasted by the machine (e.g. `WIFIWASHMACHINE-1234`, `CANDYWASHMACHINE-1234`, or `WIFITD-1234`). Used to calculate the temporary XOR encryption key.
 * `--target-ssid` *(Required)*: Your home 2.4 GHz Wi-Fi SSID.
 * `--target-password` *(Optional)*: Your home Wi-Fi password (prompted securely in-memory if omitted to avoid CLI history leakage).
 * `--softap-ip` *(Optional, default: `192.168.0.1`)*: IP address of the appliance configuration gateway.
@@ -143,11 +143,11 @@ If you changed routers or Wi-Fi passwords and your appliance lost connection:
 1. **Activate Pairing Mode**: Put your machine into pairing mode:
    * *Washers & Dryers*: Turn the knob to the **Wi-Fi** icon (or hold the Wi-Fi button until the icon flashes).
    * *Dishwashers*: Hold down the Wi-Fi/Programme button for 3–5 seconds until it beeps.
-2. **Connect to SoftAP**: On your computer/laptop, join the machine's temporary Wi-Fi network (e.g. `Candy_Lavatrice_445566`).
+2. **Connect to SoftAP**: On your computer/laptop, join the machine's temporary Wi-Fi network (e.g. `WIFIWASHMACHINE-4455`).
 3. **Run Provisioning**:
    ```bash
    python tools/appliance_manager.py provision-softap \
-     --softap-ssid "Candy_Lavatrice_445566" \
+     --softap-ssid "WIFIWASHMACHINE-4455" \
      --target-ssid "NewHomeWiFi" \
      --target-password "NewPassword123"
    ```
@@ -164,7 +164,7 @@ If you want to use the appliance with Home Assistant without creating a Simply-F
 3. Run `provision-softap`:
    ```bash
    python tools/appliance_manager.py provision-softap \
-     --softap-ssid "Candy_Lavatrice_445566" \
+     --softap-ssid "WIFIWASHMACHINE-4455" \
      --target-ssid "HomeWiFi" \
      --target-password "SecretPassword"
    ```

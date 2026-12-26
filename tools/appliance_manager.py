@@ -21,11 +21,15 @@ import base64
 import getpass
 import hashlib
 import http.client
+import importlib.util
 import json
 import logging
 from pathlib import Path
+import re
 import secrets
+import socket
 import string
+import subprocess
 import sys
 import time
 from typing import Any
@@ -61,6 +65,33 @@ BLE_ACTION_ENROLL: int = 0x16
 SECURITY_MODE_OPEN: int = 0
 SECURITY_MODE_WEP: int = 2
 SECURITY_MODE_WPA_WPA2: int = 3
+
+# Authoritative SoftAP SSID prefixes confirmed via CandyNetworkUtility.getRootNetworkName
+# and model classes (CandyWasher, CandyTumbleDryerDualTech, CandyDishWasher, CandyOven,
+# CandyCooktop, CandyHood, CandyFridge, CandyWineCooler, CandyVacuumCleaner).
+# Note: Bianca/AXI and DualTech/Standard washers share the same WIFIWASH/CANDYWASH prefix,
+# so model family cannot be inferred from the SSID prefix alone.
+SOFTAP_SSID_PREFIXES: tuple[str, ...] = (
+    "WIFIWASH",
+    "CANDYWASH",
+    "WIFITD",
+    "WIFIDISHWAS",
+    "CANDYDISHWAS",
+    "WIFIOVEN",
+    "CANDYOVEN",
+    "WIFIHOB",
+    "CANDYHOB",
+    "WIFIHOOD",
+    "CANDYHOOD",
+    "WIFIREFRIGERATOR",
+    "CANDYREFRIGERATOR",
+    "WIFIWINECOOL",
+    "CANDYWINECOOL",
+    "WIFIVACUUMCLEANER",
+    "CANDYVACUUMCLEANER",
+)
+
+SOFTAP_PROBE_TIMEOUT_SECONDS: float = 2.0
 
 
 # ---------------------------------------------------------------------------
@@ -461,6 +492,193 @@ def cloud_delete_appliance(
 
 
 # ---------------------------------------------------------------------------
+# Network Detection & Pre-flight Helpers
+# ---------------------------------------------------------------------------
+
+
+def _parse_windows_ssid(output: str) -> str | None:
+    """Extract the connected Wi-Fi SSID from `netsh wlan show interfaces` output."""
+    for line in output.splitlines():
+        stripped = line.strip()
+        # Match "SSID : <name>" while excluding "BSSID : <mac>"
+        match = re.match(r"^SSID\s*:\s*(.+)$", stripped, flags=re.IGNORECASE)
+        if match:
+            ssid = match.group(1).strip()
+            return ssid or None
+    return None
+
+
+def _parse_macos_ssid(output: str) -> str | None:
+    """Extract the connected Wi-Fi SSID from `networksetup -getairportnetwork` output."""
+    match = re.search(r"Current Wi-Fi Network:\s*(.+)", output, flags=re.IGNORECASE)
+    if match:
+        ssid = match.group(1).strip()
+        return ssid or None
+    return None
+
+
+def _parse_nmcli_ssid(output: str) -> str | None:
+    """Extract the active Wi-Fi SSID from `nmcli -t -f active,ssid dev wifi` output."""
+    for line in output.splitlines():
+        if line.startswith("yes:"):
+            ssid = line[4:].replace("\\:", ":").strip()
+            return ssid or None
+    return None
+
+
+def _run_ssid_command(command: list[str]) -> str | None:
+    """Run an OS network inspection command and return stdout on success."""
+    try:
+        completed = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=5.0,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        LOGGER.debug("SSID probe command %s failed: %s", command, exc)
+        return None
+    if completed.returncode != 0:
+        return None
+    return completed.stdout
+
+
+def detect_current_wifi_ssid() -> str | None:
+    """Detect the currently connected Wi-Fi SSID using built-in OS tools.
+
+    Returns None when no Wi-Fi network is connected (e.g. wired Ethernet)
+    or when the platform tool is unavailable.
+    """
+    if sys.platform == "win32":
+        out = _run_ssid_command(["netsh", "wlan", "show", "interfaces"])
+        return _parse_windows_ssid(out) if out else None
+
+    if sys.platform == "darwin":
+        out = _run_ssid_command(["networksetup", "-getairportnetwork", "en0"])
+        return _parse_macos_ssid(out) if out else None
+
+    nmcli_out = _run_ssid_command(["nmcli", "-t", "-f", "active,ssid", "dev", "wifi"])
+    if nmcli_out:
+        parsed = _parse_nmcli_ssid(nmcli_out)
+        if parsed:
+            return parsed
+
+    iwgetid_out = _run_ssid_command(["iwgetid", "-r"])
+    if iwgetid_out:
+        ssid = iwgetid_out.strip()
+        return ssid or None
+
+    return None
+
+
+def probe_softap_endpoint(host: str, port: int, timeout_seconds: float) -> bool:
+    """Check whether the SoftAP HTTP gateway accepts TCP connections."""
+    try:
+        with socket.create_connection((host, port), timeout=timeout_seconds):
+            return True
+    except OSError as exc:
+        LOGGER.debug("SoftAP TCP probe to %s:%d failed: %s", host, port, exc)
+        return False
+
+
+def looks_like_softap_ssid(ssid: str) -> bool:
+    """Return True if an SSID starts with a known Candy/Hoover SoftAP prefix.
+
+    Prefixes are confirmed via CandyNetworkUtility.getRootNetworkName() in the APK.
+    """
+    normalized = ssid.strip().strip('"').upper()
+    return normalized.startswith(SOFTAP_SSID_PREFIXES)
+
+
+def check_bleak_available() -> bool:
+    """Return True if the optional 'bleak' package is importable."""
+    return importlib.util.find_spec("bleak") is not None
+
+
+def prompt_softap_ready(
+    host: str, port: int, probe_timeout_seconds: float
+) -> str | None:
+    """Verify SoftAP connectivity interactively and return the SoftAP SSID.
+
+    Returns None if the user chooses to abort.
+    """
+    while True:
+        detected_ssid = detect_current_wifi_ssid()
+        if detected_ssid is None:
+            print(
+                "\n[!] No active Wi-Fi connection detected (you may be on wired Ethernet)."
+            )
+            print(
+                "    SoftAP provisioning requires joining the appliance's temporary Wi-Fi hotspot directly."
+            )
+        else:
+            print(f"\nDetected current Wi-Fi network: '{detected_ssid}'")
+            if not looks_like_softap_ssid(detected_ssid):
+                print(
+                    "    [!] This does not look like a typical Candy/Hoover setup hotspot."
+                )
+                print(
+                    "        Make sure you joined the appliance's own Wi-Fi, NOT your home network."
+                )
+
+        print(f"Checking reachability of SoftAP gateway {host}:{port}...")
+        reachable = probe_softap_endpoint(host, port, probe_timeout_seconds)
+        if reachable:
+            print(f"  [OK] SoftAP gateway {host}:{port} is reachable.")
+            break
+
+        print(f"  [!] Could not reach {host}:{port}.")
+        print("      - Ensure the appliance is physically in pairing mode.")
+        print(
+            "      - Disconnect Ethernet / leave your home Wi-Fi and join the appliance's temporary hotspot."
+        )
+        print(
+            "      - If no temporary Wi-Fi appears, your model may use BLE (restart wizard and pick [2])."
+        )
+        action = (
+            input("Press Enter to re-check, 'c' to continue anyway, or 'q' to cancel: ")
+            .strip()
+            .lower()
+        )
+        if action == "q":
+            return None
+        if action == "c":
+            break
+
+    while True:
+        if detected_ssid:
+            entered = input(
+                f"Enter the appliance SoftAP SSID [{detected_ssid}]: "
+            ).strip()
+            softap_ssid = entered or detected_ssid
+        else:
+            softap_ssid = input(
+                "Enter the appliance SoftAP SSID (e.g. WIFIWASHMACHINE-1234 or CANDYWASHMACHINE-1234): "
+            ).strip()
+
+        if not softap_ssid:
+            print("SoftAP SSID cannot be empty.")
+            continue
+
+        if not looks_like_softap_ssid(softap_ssid):
+            confirm = (
+                input(
+                    f"[!] '{softap_ssid}' does not look like a Candy/Hoover SoftAP SSID. "
+                    "Continue with it? [y/N]: "
+                )
+                .strip()
+                .lower()
+            )
+            if confirm != "y":
+                continue
+
+        return softap_ssid
+
+
+# ---------------------------------------------------------------------------
 # SoftAP Provisioning Engine
 # ---------------------------------------------------------------------------
 
@@ -757,6 +975,14 @@ def handle_provision_softap(args: argparse.Namespace) -> None:
     validate_security_mode(args.security)
     use_encryption = not args.unencrypted
 
+    if args.softap_ssid.strip().lower() == args.target_ssid.strip().lower():
+        print(
+            f"WARNING: --softap-ssid and --target-ssid are both '{args.target_ssid}'. "
+            "Make sure --softap-ssid is the appliance's temporary hotspot name, "
+            "not your home Wi-Fi network.",
+            file=sys.stderr,
+        )
+
     print("=" * 60)
     print("Candy Simply-Fi SoftAP Wi-Fi Provisioning")
     print("=" * 60)
@@ -860,24 +1086,93 @@ def handle_wizard(args: argparse.Namespace) -> None:
     input("Press Enter once the appliance Wi-Fi icon is flashing...")
 
     print("\nStep 2: Choose Provisioning Method:")
-    print("  [1] SoftAP Mode (Appliance broadcasts 'Candy_...' or 'WIFI_CONFIG_...' Wi-Fi)")
+    print("  [1] SoftAP Mode (Appliance broadcasts e.g. 'WIFIWASHMACHINE-...' / 'CANDYWASHMACHINE-...' / 'WIFITD-...')")
     print("  [2] BLE Mode (Bluetooth Low Energy - RapidÓ, Bianca, AXI models)")
     choice = input("Select [1 or 2]: ").strip()
 
-    target_ssid = input("\nEnter your home 2.4 GHz Wi-Fi SSID: ").strip()
+    softap_ssid = ""
+    is_bianca = False
+    unencrypted = False
+    dev_addr = ""
+
+    # Step 3: Verify transport connectivity BEFORE asking for home Wi-Fi credentials
+    if choice == "1":
+        selected_softap = prompt_softap_ready(
+            DEFAULT_SOFTAP_IP, DEFAULT_SOFTAP_PORT, SOFTAP_PROBE_TIMEOUT_SECONDS
+        )
+        if selected_softap is None:
+            print("Cancelled.")
+            return
+        softap_ssid = selected_softap
+        is_bianca = input("Is this a Bianca or AXI model? [y/N]: ").strip().lower() == "y"
+        unencrypted = (
+            input("Use unencrypted configuration? (Rare, only older models) [y/N]: ")
+            .strip()
+            .lower()
+            == "y"
+        )
+    elif choice == "2":
+        if not check_bleak_available():
+            print(
+                "\nBLE provisioning requires the optional 'bleak' package.\n"
+                "Install it with: pip install bleak",
+                file=sys.stderr,
+            )
+            return
+
+        print("\nScanning for nearby Candy/Hoover appliances over BLE...")
+        try:
+            discovered = asyncio.run(scan_for_candy_ble_devices(args.timeout))
+        except Exception as exc:
+            print(f"BLE Scan error: {exc}", file=sys.stderr)
+            discovered = []
+
+        if discovered:
+            print(f"Discovered {len(discovered)} appliance(s):")
+            for idx, (addr, name) in enumerate(discovered, start=1):
+                print(f"  [{idx}] {name} ({addr})")
+            sel = input("Select appliance number [1] (or type address): ").strip() or "1"
+            if sel.isdigit() and 1 <= int(sel) <= len(discovered):
+                dev_addr = discovered[int(sel) - 1][0]
+            else:
+                dev_addr = sel
+        else:
+            dev_addr = input(
+                "No appliances found in scan. Enter BLE MAC/UUID manually: "
+            ).strip()
+            if not dev_addr:
+                print("No BLE address provided, exiting.")
+                return
+    else:
+        print("Invalid choice, exiting.")
+        return
+
+    # Step 4: Collect target home Wi-Fi credentials
+    while True:
+        target_ssid = input("\nEnter your home 2.4 GHz Wi-Fi SSID: ").strip()
+        if not target_ssid:
+            print("Target Wi-Fi SSID cannot be empty.")
+            continue
+        if choice == "1" and target_ssid.lower() == softap_ssid.lower():
+            confirm = (
+                input(
+                    f"[!] Target Wi-Fi SSID matches the SoftAP SSID ('{softap_ssid}'). "
+                    "Are you sure you entered your HOME network? [y/N]: "
+                )
+                .strip()
+                .lower()
+            )
+            if confirm != "y":
+                continue
+        break
+
     target_pass = getpass.getpass("Enter your home Wi-Fi password: ").strip()
     key = generate_random_key(16)
 
+    # Step 5: Execute provisioning
     mac_from_ble = ""
     if choice == "1":
-        softap_ssid = input("Enter the appliance SoftAP SSID (e.g. Candy_Lavatrice_...): ").strip()
-        is_bianca = input("Is this a Bianca or AXI model? [y/N]: ").strip().lower() == "y"
-        unencrypted = input("Use unencrypted configuration? (Rare, only older models) [y/N]: ").strip().lower() == "y"
-
-        print(f"\nConnecting via SoftAP ({DEFAULT_SOFTAP_IP})...")
-        print("Ensure this computer is currently connected to the appliance's Wi-Fi network!")
-        input("Press Enter when connected to the appliance SoftAP...")
-
+        print(f"\nSending configuration via SoftAP ({DEFAULT_SOFTAP_IP})...")
         try:
             provision_softap(
                 DEFAULT_SOFTAP_IP,
@@ -896,26 +1191,7 @@ def handle_wizard(args: argparse.Namespace) -> None:
         except Exception as exc:
             print(f"\nProvisioning failed: {exc}", file=sys.stderr)
             return
-    elif choice == "2":
-        print("\nScanning for nearby Candy/Hoover appliances over BLE...")
-        try:
-            discovered = asyncio.run(scan_for_candy_ble_devices(args.timeout))
-        except Exception as exc:
-            print(f"BLE Scan error: {exc}", file=sys.stderr)
-            discovered = []
-
-        if discovered:
-            print(f"Discovered {len(discovered)} appliance(s):")
-            for idx, (addr, name) in enumerate(discovered, start=1):
-                print(f"  [{idx}] {name} ({addr})")
-            sel = input("Select appliance number [1] (or type address): ").strip() or "1"
-            if sel.isdigit() and 1 <= int(sel) <= len(discovered):
-                dev_addr = discovered[int(sel) - 1][0]
-            else:
-                dev_addr = sel
-        else:
-            dev_addr = input("No appliances found in scan. Enter BLE MAC/UUID manually: ").strip()
-
+    else:
         try:
             ble_result = asyncio.run(
                 provision_ble(
@@ -935,11 +1211,8 @@ def handle_wizard(args: argparse.Namespace) -> None:
         except Exception as exc:
             print(f"\nBLE Provisioning failed: {exc}", file=sys.stderr)
             return
-    else:
-        print("Invalid choice, exiting.")
-        return
 
-    print("\nStep 3: Optional Cloud Registration")
+    print("\nStep 6: Optional Cloud Registration")
     sync_cloud = input("Do you also want to register this appliance with your Simply-Fi cloud account? [y/N]: ").strip().lower() == "y"
     if sync_cloud:
         email = input("Simply-Fi Email: ").strip()
@@ -1015,7 +1288,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_softap = subparsers.add_parser("provision-softap", help="Push Wi-Fi credentials via SoftAP HTTP")
     p_softap.add_argument("--softap-ip", default=DEFAULT_SOFTAP_IP, help=f"SoftAP IP (default: {DEFAULT_SOFTAP_IP})")
     p_softap.add_argument("--port", type=int, default=DEFAULT_SOFTAP_PORT, help=f"SoftAP port (default: {DEFAULT_SOFTAP_PORT})")
-    p_softap.add_argument("--softap-ssid", required=True, help="Appliance SoftAP SSID (e.g. Candy_Lavatrice_...)")
+    p_softap.add_argument("--softap-ssid", required=True, help="Appliance SoftAP SSID (e.g. WIFIWASHMACHINE-1234 or CANDYWASHMACHINE-1234)")
     p_softap.add_argument("--target-ssid", required=True, help="Target home Wi-Fi SSID")
     p_softap.add_argument("--target-password", help="Target home Wi-Fi password (prompted if omitted)")
     p_softap.add_argument("--security", type=int, default=SECURITY_MODE_WPA_WPA2, help="Security mode (default: 3)")
