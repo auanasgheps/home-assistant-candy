@@ -31,7 +31,6 @@ from homeassistant.helpers.update_coordinator import (
 from homeassistant.util import dt as dt_util
 
 from .client import (
-    DishwasherProgram,
     DownloadableProgram,
     TumbleDryerProgram,
     WashingMachineStatus,
@@ -39,7 +38,6 @@ from .client import (
     is_legacy_dishwasher,
     is_modern_dishwasher,
     load_downloadable_programs,
-    parse_dish_programs,
     parse_dryer_programs,
     parse_wash_programs,
 )
@@ -78,7 +76,6 @@ from .const import (
     DATA_KEY_COORDINATOR,
     DATA_KEY_STATS_COORDINATOR,
     DATA_KEY_WRITE_PENDING,
-    DEFAULT_DISHWASHER_PROGRAMS,
     DEVICE_NAME_DISHWASHER,
     DEVICE_NAME_OVEN,
     DEVICE_NAME_TUMBLE_DRYER,
@@ -125,10 +122,7 @@ from .const import (
     UNIQUE_ID_TUMBLE_DRYER,
     UNIQUE_ID_TUMBLE_ERROR,
     UNIQUE_ID_TUMBLE_PROGRAM,
-    UNIQUE_ID_TUMBLE_PROGRAM_SELECT,
-    UNIQUE_ID_TUMBLE_RAPID_SELECT,
     UNIQUE_ID_TUMBLE_REMAINING_TIME,
-    UNIQUE_ID_TUMBLE_TIME_SELECT,
     UNIQUE_ID_WASH_CHECKUP_RESULT,
     UNIQUE_ID_WASH_CYCLE_CAPACITY,
     UNIQUE_ID_WASH_CYCLE_STATUS,
@@ -180,7 +174,6 @@ from .const import (
 from .helpers import (
     cycles_remaining,
     dry_target_label_for_interface,
-    find_dishwasher_program,
     get_dishwasher_error_notification_strings,
     get_dryer_error_notification_strings,
     is_dishwasher_digit_or_smooth_interface,
@@ -1968,64 +1961,9 @@ class CandyTumbleDryerSensor(CandyBaseSensor):
         return attributes
 
 
-class _CandyProgramMetadataSensor(CandyBaseSensor):
-    """Retain configured program selections while controls are unavailable."""
-
-    _selection_unique_ids: tuple[str, ...] = ()
-
-    def __init__(
-        self, coordinator: DataUpdateCoordinator, config_entry: ConfigEntry
-    ) -> None:
-        super().__init__(coordinator, config_entry)
-        self._selected_options: dict[str, str] = {}
-
-    def _update_selected_options(self) -> None:
-        registry = er.async_get(self.hass)
-        for unique_id in self._selection_unique_ids:
-            entity_id = registry.async_get_entity_id(
-                "select", DOMAIN, unique_id.format(self.config_id)
-            )
-            state = self.hass.states.get(entity_id) if entity_id else None
-            if state is not None and state.state not in (
-                "unknown",
-                "unavailable",
-                "",
-            ):
-                self._selected_options[unique_id] = state.state
-
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        self._update_selected_options()
-        registry = er.async_get(self.hass)
-        target_ids = {uid.format(self.config_id) for uid in self._selection_unique_ids}
-
-        @callback
-        def _on_selection_changed(event: Any) -> None:
-            entity_id = event.data.get("entity_id", "")
-            if not entity_id.startswith("select."):
-                return
-            entry = registry.async_get(entity_id)
-            if entry is not None and entry.unique_id in target_ids:
-                self._update_selected_options()
-                self.async_write_ha_state()
-
-        self.async_on_remove(
-            self.hass.bus.async_listen(EVENT_STATE_CHANGED, _on_selection_changed)
-        )
-
-    def _handle_coordinator_update(self) -> None:
-        self._update_selected_options()
-        super()._handle_coordinator_update()
-
-
-class CandyTumbleProgramSensor(_CandyProgramMetadataSensor):
+class CandyTumbleProgramSensor(CandyBaseSensor):
     _attr_has_entity_name = True
     _attr_translation_key = "tumble_program"
-    _selection_unique_ids = (
-        UNIQUE_ID_TUMBLE_PROGRAM_SELECT,
-        UNIQUE_ID_TUMBLE_TIME_SELECT,
-        UNIQUE_ID_TUMBLE_RAPID_SELECT,
-    )
 
     def __init__(
         self,
@@ -2058,45 +1996,18 @@ class CandyTumbleProgramSensor(_CandyProgramMetadataSensor):
         if self.coordinator.data is None:
             return {}
         status = cast(TumbleDryerStatus, self.coordinator.data)
-        attributes: dict[str, Any] = {"description": None, "duration_minutes": None}
+        attributes: dict[str, Any] = {}
         if self._programs:
             lang = self.config_entry.data.get(
                 CONF_KEY_PROGRAM_LANGUAGE, self.hass.config.language
             )
-            selected = self._selected_options.get(UNIQUE_ID_TUMBLE_PROGRAM_SELECT)
-            if selected and status.machine_state not in (
-                MachineState.RUNNING,
-                MachineState.PAUSED,
-            ):
-                match = next(
-                    (p for p in self._programs if p.localized_name(lang) == selected),
-                    None,
-                )
-            else:
-                match = next(
-                    (
-                        p
-                        for p in self._programs
-                        if p.selector_position == status.program
-                    ),
-                    None,
-                )
+            match = next(
+                (p for p in self._programs if p.selector_position == status.program),
+                None,
+            )
             if match is not None:
                 attributes["program_name"] = match.localized_name(lang)
-                attributes["description"] = match.localized_description(lang)
-                attributes["duration_minutes"] = self._duration_minutes(match)
         return attributes
-
-    def _duration_minutes(self, program: TumbleDryerProgram) -> int | None:
-        rapid = self._selected_options.get(UNIQUE_ID_TUMBLE_RAPID_SELECT)
-        if program.set_rapido and rapid in ("30", "45", "59"):
-            return int(rapid)
-        timed = self._selected_options.get(UNIQUE_ID_TUMBLE_TIME_SELECT)
-        if program.set_time_level and timed and timed.isdigit() and int(timed) > 0:
-            return int(timed)
-        if program.set_time_level and not program.set_dry_level:
-            return program.default_time_level if program.default_time_level > 0 else 30
-        return program.duration if program.duration > 0 else None
 
     @property
     def icon(self) -> str:
@@ -2463,31 +2374,9 @@ class CandyDishwasherSensor(CandyBaseSensor):
         return attributes
 
 
-class CandyDishwasherProgramSensor(_CandyProgramMetadataSensor):
+class CandyDishwasherProgramSensor(CandyBaseSensor):
     _attr_has_entity_name = True
     _attr_translation_key = "dishwasher_program"
-    _selection_unique_ids = (UNIQUE_ID_DISHWASHER_PROGRAM_SELECT,)
-
-    def __init__(
-        self, coordinator: DataUpdateCoordinator, config_entry: ConfigEntry
-    ) -> None:
-        super().__init__(coordinator, config_entry)
-        raw_programs = config_entry.data.get(CONF_KEY_PROGRAMS, [])
-        self._programs = parse_dish_programs(
-            raw_programs if raw_programs else DEFAULT_DISHWASHER_PROGRAMS
-        )
-
-    def _configured_program(self) -> DishwasherProgram | None:
-        status = cast(DishwasherStatus, self.coordinator.data)
-        lang = self.config_entry.data.get(
-            CONF_KEY_PROGRAM_LANGUAGE, self.hass.config.language
-        )
-        identifier = status.program
-        if status.machine_state not in (MachineState.RUNNING, MachineState.PAUSED):
-            selected = self._selected_options.get(UNIQUE_ID_DISHWASHER_PROGRAM_SELECT)
-            if selected and selected != DISHWASHER_PROGRAM_PANEL:
-                identifier = selected
-        return find_dishwasher_program(self._programs, identifier, lang)
 
     def device_name(self) -> str:
         return DEVICE_NAME_DISHWASHER
@@ -2518,11 +2407,7 @@ class CandyDishwasherProgramSensor(_CandyProgramMetadataSensor):
         desc = resolve_dishwasher_program_description(status.program, lang)
         attrs: dict[str, Any] = {
             "raw_program": status.program,
-            "duration_minutes": None,
         }
-        program = self._configured_program()
-        if program is not None and program.default_duration > 0:
-            attrs["duration_minutes"] = program.default_duration
         if desc is not None:
             attrs["description"] = desc
         return attrs
@@ -2550,14 +2435,6 @@ class CandyDishwasherProgramDescriptionSensor(CandyBaseSensor):
 
     @property
     def native_value(self) -> str | None:
-        description = self._description()
-        return description[:255] if description is not None else None
-
-    @property
-    def extra_state_attributes(self) -> dict[str, str | None]:
-        return {"description": self._description()}
-
-    def _description(self) -> str | None:
         if self.coordinator.data is None:
             return None
         status = cast(DishwasherStatus, self.coordinator.data)

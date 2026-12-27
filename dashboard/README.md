@@ -2,10 +2,6 @@
 
 Pre-configured, interactive Lovelace dashboard cards for Candy, Hoover, and Haier appliances with Full Control support.
 
-The main appliance cards show scheduled start and finish forecasts as local, 24-hour times (`HH:MM`) when start delay is greater than zero. Finish times use the estimated program duration until the cycle starts, then the reported remaining time. If no duration is known, the finish field shows **Duration unavailable**.
-
-Expand **Program description** beneath the program selector to read the complete description. The section is initially collapsed and is hidden when no description is available. To update a card already added to your dashboard, replace its copied YAML with the current version and apply your entity prefix again.
-
 <p float="left">
   <img src="../docs/images/dashboard_washing_machine.png" width="300" alt="Washing Machine Card" />
   <img src="../docs/images/dashboard_maintenance.png" width="300" alt="Maintenance Card" />

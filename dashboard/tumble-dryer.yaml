@@ -38,7 +38,7 @@ cards:
       {% set raw_phase = states('sensor.<machine_name>_dryer_cycle_status') %}
       {% set phase = raw_phase | lower %}
       {% set prog = states('sensor.<machine_name>_dryer_program') %}
-      {% set del = state_attr('sensor.<machine_name>', 'delay_value') | float(0) if 'delayed' in state else states('number.<machine_name>_delay') | float(0) %}
+      {% set del = states('number.<machine_name>_delay') | int(0) %}
       {% if state == 'running' %}
         {% if phase in ['stopped', 'idle', 'unknown', 'unavailable', 'running', ''] %}
           Drying...
@@ -51,7 +51,7 @@ cards:
         {% endif %}
       {% elif 'delayed' in state %}
         {% if del > 0 %}
-          Starts at {{ (as_timestamp(now()) + (del * 60)) | timestamp_custom('%H:%M', default='--:--') }}
+          Starts in {{ del // 60 }}h {{ del % 60 }}min ({{ (as_timestamp(now()) + (del * 60)) | timestamp_custom('%H:%M', default='--:--') }})
         {% else %}
           Delayed start active
         {% endif %}
@@ -259,16 +259,6 @@ cards:
           vertical: false
           features:
             - type: select-options
-        - type: markdown
-          show_empty: false
-          content: |-
-            {% set description = state_attr('sensor.<machine_name>_dryer_program', 'description') %}
-            {% if description %}
-            <details>
-            <summary>Program description</summary>
-            <p>{{ description | e }}</p>
-            </details>
-            {% endif %}
         - type: horizontal-stack
           cards:
             - type: conditional
@@ -313,33 +303,16 @@ cards:
     cards:
       - type: conditional
         conditions:
-          - condition: or
-            conditions:
-              - condition: numeric_state
-                entity: number.<machine_name>_delay
-                above: 0
-              - condition: state
-                entity: sensor.<machine_name>
-                state:
-                  - Delayed start selection
-                  - delayed start selection
-                  - delayed_start_selection
-                  - Delayed start programmed
-                  - delayed start programmed
-                  - delayed_start_programmed
-                  - delayed_start
-                  - delayed
-                  - Delayed
+          - condition: numeric_state
+            entity: number.<machine_name>_delay
+            above: 0
         card:
           type: custom:mushroom-template-card
-          entity: sensor.<machine_name>
-          primary: Scheduled start
+          entity: number.<machine_name>_delay
+          primary: Starts
           secondary: >-
-            {% set state = states('sensor.<machine_name>') | lower %}
-            {% set delay = state_attr('sensor.<machine_name>', 'delay_value') | float(0) if 'delayed' in state else states('number.<machine_name>_delay') | float(0) %}
-            {% if delay > 0 %}
-              {{ (as_timestamp(now()) + delay * 60) | timestamp_custom('%H:%M') }}
-            {% else %}Start time unavailable{% endif %}
+            {% set del = states('number.<machine_name>_delay') | int(0) %}
+            {{ (as_timestamp(now()) + (del * 60)) | timestamp_custom('%H:%M', default='--:--') }}
           icon: mdi:clock-start
           icon_color: purple
           tap_action:
@@ -348,39 +321,29 @@ cards:
         conditions:
           - condition: or
             conditions:
-              - condition: numeric_state
-                entity: number.<machine_name>_delay
-                above: 0
               - condition: state
                 entity: sensor.<machine_name>
-                state:
-                  - Delayed start selection
-                  - delayed start selection
-                  - delayed_start_selection
-                  - Delayed start programmed
-                  - delayed start programmed
-                  - delayed_start_programmed
-                  - delayed_start
-                  - delayed
-                  - Delayed
-                  - Running
-                  - running
-                  - Paused
-                  - paused
+                state: running
+              - condition: state
+                entity: sensor.<machine_name>
+                state: Running
+              - condition: state
+                entity: sensor.<machine_name>
+                state: paused
+              - condition: state
+                entity: sensor.<machine_name>
+                state: Paused
         card:
           type: custom:mushroom-template-card
           entity: sensor.<machine_name>
-          primary: Scheduled finish
+          primary: Finishes
           secondary: >-
-            {% set state = states('sensor.<machine_name>') | lower %}
-            {% set delay = state_attr('sensor.<machine_name>', 'delay_value') | float(0) if 'delayed' in state else states('number.<machine_name>_delay') | float(0) %}
-            {% set remaining = states('sensor.<machine_name>_dryer_cycle_remaining_time') | float(0) %}
-            {% set duration = state_attr('sensor.<machine_name>_dryer_program', 'duration_minutes') | float(0) %}
-            {% if state in ['running', 'paused'] and remaining > 0 %}
-              {{ (as_timestamp(now()) + remaining * 60) | timestamp_custom('%H:%M') }}
-            {% elif state not in ['running', 'paused'] and delay > 0 and duration > 0 %}
-              {{ (as_timestamp(now()) + (delay + duration) * 60) | timestamp_custom('%H:%M') }}
-            {% else %}Duration unavailable{% endif %}
+            {% set rem = states('sensor.<machine_name>_dryer_cycle_remaining_time') | int(0) %}
+            {% if rem > 0 %}
+              {{ (as_timestamp(now()) + (rem * 60)) | timestamp_custom('%H:%M', default='--:--') }}
+            {% else %}
+              Finishing...
+            {% endif %}
           icon: mdi:clock-end
           icon_color: green
           tap_action:
