@@ -704,7 +704,11 @@ class CandyWashProgramDescriptionSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def native_value(self) -> str | None:
-        return self._description
+        return self._truncate(self._description)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str | None]:
+        return {"description": self._description}
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -729,7 +733,7 @@ class CandyWashProgramDescriptionSensor(CoordinatorEntity, SensorEntity):
                     dl.recipe_id == status.recipe_id
                     or str(dl.position) == status.recipe_id
                 ):
-                    self._description = self._truncate(dl.description(lang))
+                    self._description = dl.description(lang)
                     return
         programs = parse_wash_programs(
             self.config_entry.data.get(CONF_KEY_PROGRAMS, [])
@@ -740,11 +744,11 @@ class CandyWashProgramDescriptionSensor(CoordinatorEntity, SensorEntity):
                     p.selector_position == status.program
                     and p.pr_code == status.program_code
                 ):
-                    self._description = self._truncate(p.localized_description(lang))
+                    self._description = p.localized_description(lang)
                     return
         for p in programs:
             if p.selector_position == status.program:
-                self._description = self._truncate(p.localized_description(lang))
+                self._description = p.localized_description(lang)
                 return
 
     @staticmethod
@@ -754,7 +758,7 @@ class CandyWashProgramDescriptionSensor(CoordinatorEntity, SensorEntity):
     def update_for_program(self, program: DownloadableProgram | None) -> None:
         lang = self.config_entry.data.get(CONF_KEY_PROGRAM_LANGUAGE, "en")
         raw = program.description(lang) if program is not None else None
-        self._description = self._truncate(raw)
+        self._description = raw
 
     def reset_for_standard_program(
         self, program: WashingMachineWashProgram | None
@@ -763,7 +767,7 @@ class CandyWashProgramDescriptionSensor(CoordinatorEntity, SensorEntity):
             self._description = None
             return
         lang = self.config_entry.data.get(CONF_KEY_PROGRAM_LANGUAGE, "en")
-        self._description = self._truncate(program.localized_description(lang))
+        self._description = program.localized_description(lang)
 
 
 class WashTempSelect(CandyWashSelectBase):
