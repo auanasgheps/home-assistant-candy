@@ -1,4 +1,7 @@
 /** Appliance status and quick information chips, shared by cards and sections. */
+import { localize } from "./i18n.js";
+import { formatScheduleTime, getSchedule } from "./schedule.js";
+
 const UNAVAILABLE = new Set(["unknown", "unavailable"]);
 const INACTIVE = new Set(["off", "idle", "standby"]);
 const NO_ERRORS = new Set(["0", "e0", "none", "off", "", ...UNAVAILABLE]);
@@ -97,6 +100,15 @@ class CandyOverviewCard extends HTMLElement {
       .info { min-width: 0; display: grid; gap: 4px; }
       .state { font-size: 19px; font-weight: 600; line-height: 1.25; }
       .program { font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+      .description { padding: 0 17px 12px; }
+      .description summary { cursor: pointer; min-height: 44px; align-content: center; }
+      .description summary:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 3px; }
+      .description p { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+      .schedule { display: flex; flex-wrap: wrap; gap: 12px; padding: 0 17px 17px; }
+      .forecast { flex: 1 1 120px; display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+      .forecast-label { font-size: 12px; color: var(--secondary-text-color); }
+      .forecast-value { font-size: 16px; font-weight: 600; }
+      [hidden] { display: none !important; }
       .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 10px; }
       .chips:empty { display: none; }
       .chip {
@@ -121,6 +133,16 @@ class CandyOverviewCard extends HTMLElement {
     this._hero.className = "hero";
     this._hero.addEventListener("click", () => this._showMoreInfo(this._config.entity));
     this._heroCard.append(this._hero);
+    this._description = document.createElement("details");
+    this._description.className = "description";
+    this._description.hidden = true;
+    this._descriptionSummary = document.createElement("summary");
+    this._descriptionText = document.createElement("p");
+    this._description.append(this._descriptionSummary, this._descriptionText);
+    this._schedule = document.createElement("div");
+    this._schedule.className = "schedule";
+    this._schedule.hidden = true;
+    this._heroCard.append(this._description, this._schedule);
     this._chips = document.createElement("div");
     this._chips.className = "chips";
     this.shadowRoot.append(style, this._heroCard, this._chips);
@@ -157,6 +179,38 @@ class CandyOverviewCard extends HTMLElement {
     }));
   }
 
+  _renderProgramDescription() {
+    const description = this._hass.states[this._config.description_entity]?.attributes.description;
+    this._description.hidden = !description;
+    this._descriptionSummary.textContent = localize(this._hass, "label_program_description");
+    this._descriptionText.textContent = description || "";
+  }
+
+  _renderSchedule() {
+    const forecast = getSchedule(this._hass, this._config, Date.now());
+    this._schedule.hidden = !forecast;
+    this._schedule.replaceChildren();
+    if (!forecast) {
+      return;
+    }
+    for (const [key, value, unavailable] of [
+      ...(forecast.show_start ? [["start", forecast.start, "start_time_unavailable"]] : []),
+      ["finish", forecast.finish, "duration_unavailable"],
+    ]) {
+      const field = document.createElement("div");
+      field.className = "forecast";
+      const label = document.createElement("span");
+      label.className = "forecast-label";
+      label.textContent = localize(this._hass, `label_scheduled_${key}`);
+      const timestamp = document.createElement("span");
+      timestamp.className = "forecast-value";
+      timestamp.textContent = value === null
+        ? localize(this._hass, unavailable) : formatScheduleTime(this._hass, value);
+      field.append(label, timestamp);
+      this._schedule.append(field);
+    }
+  }
+
   _render() {
     if (!this._config || !this._hass) {
       return;
@@ -165,6 +219,8 @@ class CandyOverviewCard extends HTMLElement {
     const hass = this._hass;
     const state = hass.states[config.entity];
     const error = hass.states[config.error_entity];
+    this._renderProgramDescription();
+    this._renderSchedule();
     this._heroCard.style.setProperty("--candy-status", COLORS[statusColor(state, error)]);
     const icon = document.createElement("span");
     icon.className = "appliance-icon";

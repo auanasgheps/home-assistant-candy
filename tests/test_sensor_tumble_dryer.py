@@ -52,6 +52,8 @@ async def test_program_sensor_idle(
     assert state
     assert state.state == "1"
     assert state.attributes == {
+        "description": None,
+        "duration_minutes": None,
         "friendly_name": "Tumble dryer Dryer program",
         "icon": "mdi:tumble-dryer",
     }

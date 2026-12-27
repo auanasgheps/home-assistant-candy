@@ -132,6 +132,93 @@ try {
     check(dryer.shadowRoot.querySelector(".program").textContent === "3", "Dryer without a catalog loses its program state");
     hass.states["sensor.tumble_program"].attributes.program_name = "Cottons";
   }
+  const { getSchedule, formatScheduleTime } = await import("../custom_components/candy/frontend/schedule.js");
+  const originalNow = Date.now;
+  const now = Date.parse("2026-01-01T22:00:00Z");
+  const description = "Wash <delicate> fabrics & cotton. ".repeat(20);
+  try {
+    Date.now = () => now;
+    hass.config = { time_zone: "Europe/Paris" };
+    for (const family of ["washing_machine", "washer_dryer", "tumble_dryer", "dishwasher"]) {
+      hass.entities = {};
+      hass.states = {};
+      add(`sensor.${family}`, "Idle", { delay_value: 60, delayed_start_minutes: 60 });
+      const washing = ["washing_machine", "washer_dryer"].includes(family);
+      const delayKey = washing ? "number.wash_delay_number"
+        : family === "tumble_dryer" ? "number.dryer_delay_number" : "number.dishwasher_delay_number";
+      const durationKey = washing ? "sensor.wash_estimated_duration"
+        : family === "tumble_dryer" ? "sensor.tumble_program" : "sensor.dishwasher_program";
+      const descriptionKey = washing ? "sensor.wash_program_description"
+        : family === "tumble_dryer" ? "sensor.tumble_program" : "sensor.dishwasher_program_description";
+      const remainingKey = washing ? "sensor.wash_remaining_time"
+        : family === "tumble_dryer" ? "sensor.tumble_remaining_time" : "sensor.dishwasher_remaining_time";
+      add(delayKey, "60", {});
+      add(durationKey, "90", { duration_minutes: 90, description });
+      if (descriptionKey !== durationKey) add(descriptionKey, "Description", { description });
+      add(remainingKey, "45", {});
+      const overview = buildCandySectionCards(config, hass).find((card) => card.type === "custom:candy-overview-card");
+      const card = document.createElement("candy-overview-card");
+      card.style.width = "300px";
+      card.setConfig(overview);
+      card.hass = hass;
+      document.body.append(card);
+      const fields = () => [...card.shadowRoot.querySelectorAll(".forecast-value")].map((field) => field.textContent);
+      check(fields().join(",") === "00:00,01:30", `${family} lacks absolute midnight forecasts: ${fields()}`);
+      if (washing) {
+        add("sensor.wash_scheduled_start", "2026-01-02T00:00:00Z", {});
+        add("sensor.wash_scheduled_finish", "2026-01-02T01:30:00Z", {});
+        card.setConfig(buildCandySectionCards(config, hass).find((item) => item.type === "custom:candy-overview-card"));
+        check(fields().join(",") === "01:00,02:30", `${family} ignores schedule sensors`);
+        delete hass.states["sensor.wash_scheduled_start"];
+        delete hass.states["sensor.wash_scheduled_finish"];
+      }
+      const details = card.shadowRoot.querySelector("details");
+      check(!details.hidden && !details.open, `${family} description should start collapsed`);
+      details.querySelector("summary").click();
+      check(details.open && details.querySelector("p").textContent === description, `${family} description is truncated`);
+      check(!details.querySelector("delicate"), `${family} description was interpreted as HTML`);
+      details.querySelector("summary").focus();
+      check(card.shadowRoot.activeElement === details.querySelector("summary"), `${family} description is not keyboard accessible`);
+      card.hass = hass;
+      check(details.open, `${family} description collapses on a state update`);
+      check(card.scrollWidth <= 300, `${family} description overflows the card`);
+      hass.states[`sensor.${family}`].state = "Delayed start programmed";
+      hass.states[delayKey].state = "unavailable";
+      card.hass = hass;
+      check(fields().join(",") === "00:00,01:30", `${family} loses forecasts when delay controls are disabled`);
+      for (const state of ["Running", "Paused"]) {
+        hass.states[`sensor.${family}`].state = state;
+        card.hass = hass;
+        check(fields().join(",") === "23:45", `${family} active finish ignores remaining time`);
+      }
+      hass.states[`sensor.${family}`].state = "Idle";
+      hass.states[delayKey].state = "0";
+      card.hass = hass;
+      check(card.shadowRoot.querySelector(".schedule").hidden, `${family} forecasts remain visible at zero delay`);
+      hass.states[delayKey].state = "60";
+      hass.states[durationKey].state = "unknown";
+      hass.states[durationKey].attributes.duration_minutes = null;
+      card.hass = hass;
+      check(fields()[1] === "Duration unavailable", `${family} invents a missing duration`);
+      delete hass.states[descriptionKey].attributes.description;
+      card.hass = hass;
+      check(details.hidden, `${family} shows an empty description`);
+      hass.states[durationKey].state = "90";
+      hass.states[durationKey].attributes.duration_minutes = 90;
+      hass.states[descriptionKey].attributes.description = description;
+      card.hass = hass;
+      hass.language = "fr";
+      card.hass = hass;
+      check(details.querySelector("summary").textContent === "Description du programme", `${family} description is not localized`);
+      hass.language = "en";
+      card.hass = hass;
+      const daylight = getSchedule(hass, overview, Date.parse("2026-03-29T00:30:00Z"));
+      check(formatScheduleTime(hass, daylight.start) === "03:30", `${family} start mishandles DST`);
+      check(formatScheduleTime(hass, daylight.finish) === "05:00", `${family} finish mishandles DST`);
+    }
+  } finally {
+    Date.now = originalNow;
+  }
   result.textContent = `PASS: ${checks} checks`;
 } catch (error) {
   result.textContent = `FAIL: ${error.stack}`;
