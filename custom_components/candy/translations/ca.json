@@ -67,6 +67,9 @@
       },
       "wash_scheduled_finish": {
         "name": "Wash scheduled finish"
+      },
+      "tumble_total_cycles": {
+        "name": "Cicles totals d'assecatge"
       }
     },
     "select": {
@@ -100,6 +103,14 @@
       },
       "dishwasher_stop_button": {
         "name": "Atura el rentaplats"
+      }
+    },
+    "switch": {
+      "dryer_anti_crease_switch": {
+        "name": "Antiarrugues"
+      },
+      "dryer_best_ironing_switch": {
+        "name": "Planxat fàcil"
       }
     }
   },

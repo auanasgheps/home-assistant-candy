@@ -42,6 +42,7 @@ from .client.model import (
     MachineState,
     OvenState,
     OvenStatus,
+    TumbleDryerStatistics,
     TumbleDryerStatus,
     WashingMachineStatistics,
     WashingMachineStatus,
@@ -119,6 +120,7 @@ from .const import (
     UNIQUE_ID_DISHWASHER_TOTAL_CYCLES,
     UNIQUE_ID_OVEN,
     UNIQUE_ID_TUMBLE_DRYER,
+    UNIQUE_ID_TUMBLE_TOTAL_CYCLES,
     UNIQUE_ID_WASH_DRY_TOTAL_CYCLES,
     UNIQUE_ID_WASH_TOTAL_CYCLES,
     UNIQUE_ID_WASHER_DRYER,
@@ -131,7 +133,9 @@ from .helpers import (
     get_appliance_error_notification_strings,
     is_dishwasher_digit_or_smooth_interface,
     is_dualtech,
+    is_modern_dryer,
     localized_notification_text,
+    restore_last_known_dryer_statistics as _restore_last_known_dryer_statistics,
     restore_last_known_statistics as _restore_last_known_statistics,
 )
 
@@ -700,6 +704,105 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
         hass.data[DOMAIN][config_entry.entry_id][DATA_KEY_DRYER_CHECKUP_UNSUB] = (
             unsub_dryer_checkup
         )
+
+        if is_modern_dryer(interface_type):
+            last_known_td_stats = _restore_last_known_dryer_statistics(
+                hass, config_entry.entry_id
+            )
+
+            async def update_td_statistics() -> TumbleDryerStatistics:
+                nonlocal last_known_td_stats
+                entry_data_dict = hass.data.get(DOMAIN, {}).get(
+                    config_entry.entry_id, {}
+                )
+                if (
+                    entry_data_dict.get(DATA_KEY_WRITE_PENDING, 0) > 0
+                    and last_known_td_stats is not None
+                ):
+                    _LOGGER.debug(
+                        "Skipping tumble dryer statistics poll: write operation pending"
+                    )
+                    return last_known_td_stats
+                if (
+                    getattr(coordinator.data, "machine_state", None) == MachineState.OFF
+                    or not coordinator.last_update_success
+                ):
+                    if last_known_td_stats is not None:
+                        return last_known_td_stats
+                    raise UpdateFailed(
+                        "Tumble dryer is offline; statistics unavailable."
+                    )
+
+                domain_data = hass.data.setdefault(DOMAIN, {}).setdefault(
+                    config_entry.entry_id, {}
+                )
+                domain_data[DATA_KEY_WRITE_PENDING] = (
+                    domain_data.get(DATA_KEY_WRITE_PENDING, 0) + 1
+                )
+                try:
+                    async with async_timeout.timeout(15):
+                        stats = cast(
+                            TumbleDryerStatistics,
+                            await client.statistics_with_retry(),
+                        )
+                        if (
+                            stats.total_cycles == 0
+                            and last_known_td_stats is not None
+                            and last_known_td_stats.total_cycles > 0
+                        ):
+                            _LOGGER.warning(
+                                "Ignoring transient total_cycles=0 reading; returning last known value (%s).",
+                                last_known_td_stats.total_cycles,
+                            )
+                            return last_known_td_stats
+                        last_known_td_stats = stats
+                        return stats
+                except (aiohttp.ClientError, TimeoutError, json.JSONDecodeError) as err:
+                    if last_known_td_stats is not None:
+                        _LOGGER.warning(
+                            "Failed to fetch statistics (%s); returning last known value.",
+                            repr(err),
+                        )
+                        return last_known_td_stats
+                    raise UpdateFailed(f"Error fetching statistics: {err!r}") from err
+                finally:
+                    domain_data[DATA_KEY_WRITE_PENDING] -= 1
+
+            td_stats_coordinator = DataUpdateCoordinator(
+                hass,
+                _LOGGER,
+                name=f"{DOMAIN}_dryer_statistics",
+                update_interval=timedelta(hours=1),
+                update_method=update_td_statistics,
+            )
+            if last_known_td_stats is not None:
+                td_stats_coordinator.async_set_updated_data(last_known_td_stats)
+            elif (
+                getattr(coordinator.data, "machine_state", None) == MachineState.OFF
+                or not coordinator.last_update_success
+            ):
+                pass
+            else:
+                await td_stats_coordinator.async_refresh()
+
+            td_stats_entity_id = er.async_get(hass).async_get_entity_id(
+                "sensor",
+                DOMAIN,
+                UNIQUE_ID_TUMBLE_TOTAL_CYCLES.format(config_entry.entry_id),
+            )
+            if (
+                td_stats_coordinator.last_update_success
+                or td_stats_entity_id is not None
+            ):
+                hass.data[DOMAIN][config_entry.entry_id][DATA_KEY_STATS_COORDINATOR] = (
+                    td_stats_coordinator
+                )
+                unsub_td_refresh = _register_stats_refresh_listener(
+                    hass, config_entry, coordinator, td_stats_coordinator
+                )
+                hass.data[DOMAIN][config_entry.entry_id][
+                    DATA_KEY_STATS_REFRESH_UNSUB
+                ] = unsub_td_refresh
     elif isinstance(coordinator.data, DishwasherStatus):
         unsub_dishwasher_error = _register_dishwasher_error_listener(
             hass, config_entry, coordinator

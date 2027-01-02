@@ -345,6 +345,9 @@
       },
       "washer_dryer": {
         "name": "Lavasciuga"
+      },
+      "tumble_total_cycles": {
+        "name": "Cicli di asciugatura totali"
       }
     },
     "select": {
@@ -430,7 +433,21 @@
           "45": "45 minutes",
           "60": "60 minutes",
           "90": "90 minutes",
-          "120": "120 minutes"
+          "120": "120 minutes",
+          "70": "70 minuti",
+          "80": "80 minuti",
+          "100": "100 minuti",
+          "110": "110 minuti",
+          "130": "130 minuti",
+          "140": "140 minuti",
+          "150": "150 minuti",
+          "160": "160 minuti",
+          "170": "170 minuti",
+          "180": "180 minuti",
+          "190": "190 minuti",
+          "200": "200 minuti",
+          "210": "210 minuti",
+          "220": "220 minuti"
         }
       },
       "wash_water_hardness": {
@@ -595,6 +612,12 @@
       },
       "wash_steam_switch": {
         "name": "Vapore"
+      },
+      "dryer_anti_crease_switch": {
+        "name": "Antipiega"
+      },
+      "dryer_best_ironing_switch": {
+        "name": "Stiro facile"
       }
     },
     "binary_sensor": {

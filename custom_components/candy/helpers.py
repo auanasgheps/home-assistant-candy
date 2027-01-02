@@ -10,12 +10,17 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.entity import DeviceInfo
 
 from .client import is_legacy_dishwasher, is_modern_dishwasher, parse_wash_programs
-from .client.dryer_commands import is_dualtech_dryer_interface
+from .client.dryer_commands import (
+    is_dualtech_dryer_interface,
+    is_modern_dryer_interface,
+    is_supported_dryer_interface,
+)
 from .client.model import (
     _PROGRAM_NAMES,
     DishwasherProgram,
     DishwasherStatistics,
     DishwasherStatus,
+    TumbleDryerStatistics,
     TumbleDryerStatus,
     WashingMachineStatistics,
     WashingMachineStatus,
@@ -47,6 +52,7 @@ from .const import (
     SUGGESTED_AREA_BATHROOM,
     SUGGESTED_AREA_KITCHEN,
     UNIQUE_ID_DISHWASHER_TOTAL_CYCLES,
+    UNIQUE_ID_TUMBLE_TOTAL_CYCLES,
     UNIQUE_ID_WASH_DRY_TOTAL_CYCLES,
     UNIQUE_ID_WASH_TOTAL_CYCLES,
     VALUE_TO_DRY_TARGET,
@@ -87,6 +93,16 @@ def is_dualtech_dryer(interface_type: str | None) -> bool:
     return is_dualtech_dryer_interface(interface_type)
 
 
+def is_modern_dryer(interface_type: str | None) -> bool:
+    """Return True if the interface_type belongs to a modern tdlibrary tumble dryer."""
+    return is_modern_dryer_interface(interface_type)
+
+
+def is_supported_dryer(interface_type: str | None) -> bool:
+    """Return True if the interface_type is a supported Full Control tumble dryer."""
+    return is_supported_dryer_interface(interface_type)
+
+
 def is_dishwasher_digit_or_smooth_interface(interface_type: str | None) -> bool:
     """Return True if the dishwasher interface uses the 8-level scale (0..7)."""
     if not interface_type:
@@ -113,7 +129,11 @@ def command_settling_delay(interface_type: str | None) -> int:
     """Return the post-command settling delay in seconds for the interface type."""
     if not interface_type:
         return 5
-    if is_dualtech(interface_type) or is_dualtech_dryer(interface_type):
+    if (
+        is_dualtech(interface_type)
+        or is_dualtech_dryer(interface_type)
+        or is_modern_dryer(interface_type)
+    ):
         return 15
     return 5
 
@@ -517,4 +537,38 @@ def restore_last_known_statistics(
         total_drying_cycles=dry_cycles,
         drying_cotton_cycles=cotton_cycles,
         drying_synthetic_cycles=synthetic_cycles,
+    )
+
+
+def restore_last_known_dryer_statistics(
+    hass: HomeAssistant,
+    config_entry_id: str,
+) -> TumbleDryerStatistics | None:
+    """Read the persisted tumble dryer cycle statistics from HA's state machine."""
+    registry = er.async_get(hass)
+    unique_id = UNIQUE_ID_TUMBLE_TOTAL_CYCLES.format(config_entry_id)
+    entity_id = registry.async_get_entity_id("sensor", DOMAIN, unique_id)
+    if entity_id is None:
+        return None
+    state = hass.states.get(entity_id)
+    if state is None or not state.state.isdigit():
+        return None
+    _LOGGER.debug(
+        "Restored tumble dryer total_cycles from HA state machine: %s = %s",
+        entity_id,
+        state.state,
+    )
+
+    def _attr_int(attr_key: str) -> int:
+        raw = state.attributes.get(attr_key)
+        try:
+            return int(raw) if raw is not None else 0
+        except (TypeError, ValueError):
+            return 0
+
+    return TumbleDryerStatistics(
+        total_cycles=int(state.state),
+        low_energy_cycles=_attr_int("low_energy_cycles"),
+        mid_energy_cycles=_attr_int("mid_energy_cycles"),
+        high_energy_cycles=_attr_int("high_energy_cycles"),
     )

@@ -15,6 +15,7 @@ from homeassistant.helpers.update_coordinator import (
 )
 
 from .client import (
+    TD_TIME_KEY_TO_MINUTES,
     CandyClient,
     DishwasherProgram,
     DownloadableProgram,
@@ -81,6 +82,7 @@ from .helpers import (
     dryer_device_info,
     find_dishwasher_program,
     is_dualtech,
+    is_modern_dryer,
     is_washer_dryer,
     remote_control_enabled,
     supports_autodose,
@@ -118,7 +120,11 @@ async def async_setup_entry(
     if isinstance(coordinator.data, TumbleDryerStatus):
         dryer_client: CandyClient = hass.data[DOMAIN][config_id][DATA_KEY_CLIENT]
         raw_programs = config_entry.data.get(CONF_KEY_PROGRAMS, [])
+        interface_type = config_entry.data.get(CONF_KEY_INTERFACE_TYPE, "")
         dryer_programs = parse_dryer_programs(raw_programs)
+        if is_modern_dryer(interface_type):
+            # Confirmed via DryerProgram.createApplianceProgram (classes2.dex:752)
+            dryer_programs = [p for p in dryer_programs if p.selector_position != 15]
         if not dryer_programs:
             return
 
@@ -1110,18 +1116,51 @@ class CandyDryerTimeSelect(CoordinatorEntity, SelectEntity):
         self.config_id = config_entry.entry_id
         self._client = client
         self._programs = programs
+        self._is_modern = is_modern_dryer(
+            config_entry.data.get(CONF_KEY_INTERFACE_TYPE, "")
+        )
         self._selected_program: TumbleDryerProgram = programs[0]
+        opts = self._time_options_for_program(self._selected_program)
         if not self._selected_program.set_time_level:
             self._current_option: str | None = None
         elif not self._selected_program.set_dry_level:
-            default_t = str(self._selected_program.default_time_level)
+            default_t = self._default_time_option(self._selected_program)
             self._current_option = (
                 default_t
-                if default_t in self._TIME_OPTIONS and default_t != "off"
-                else "30"
+                if default_t in opts and default_t != "off"
+                else (opts[0] if opts else None)
             )
         else:
             self._current_option = "off"
+
+    def _default_time_option(self, program: TumbleDryerProgram) -> str:
+        if self._is_modern:
+            minutes = TD_TIME_KEY_TO_MINUTES.get(program.default_time_level, 70)
+            return str(minutes)
+        return str(program.default_time_level)
+
+    def _time_options_for_program(self, program: TumbleDryerProgram) -> list[str]:
+        if not program.set_time_level:
+            return []
+        if self._is_modern:
+            # Confirmed via ProgramActivityV2.java:710-718 & ConversionUtils.java:41-60
+            min_key = (
+                program.default_time_level if program.default_time_level >= 5 else 5
+            )
+            max_key = (
+                program.max_time_level if program.max_time_level >= min_key else min_key
+            )
+            minute_opts = [
+                str(TD_TIME_KEY_TO_MINUTES[k])
+                for k in range(min_key, max_key + 1)
+                if k in TD_TIME_KEY_TO_MINUTES
+            ]
+            if not program.set_dry_level:
+                return minute_opts
+            return ["off", *minute_opts]
+        if not program.set_dry_level:
+            return [opt for opt in self._TIME_OPTIONS if opt != "off"]
+        return list(self._TIME_OPTIONS)
 
     def _machine_is_idle(self) -> bool:
         status = self.coordinator.data
@@ -1155,11 +1194,7 @@ class CandyDryerTimeSelect(CoordinatorEntity, SelectEntity):
 
     @property
     def options(self) -> list[str]:
-        if not self._selected_program.set_time_level:
-            return []
-        if not self._selected_program.set_dry_level:
-            return [opt for opt in self._TIME_OPTIONS if opt != "off"]
-        return self._TIME_OPTIONS
+        return self._time_options_for_program(self._selected_program)
 
     @property
     def current_option(self) -> str | None:
@@ -1187,7 +1222,7 @@ class CandyDryerTimeSelect(CoordinatorEntity, SelectEntity):
         if not program.set_time_level:
             self._current_option = None
         elif not program.set_dry_level:
-            default_t = str(program.default_time_level)
+            default_t = self._default_time_option(program)
             if default_t in opts:
                 self._current_option = default_t
             elif opts:
@@ -1345,7 +1380,7 @@ class CandyDryerProgramSelect(CoordinatorEntity, SelectEntity):
         lang = self.config_entry.data.get(
             CONF_KEY_PROGRAM_LANGUAGE, self.hass.config.language
         )
-        return [p.localized_name(lang) for p in self._programs]
+        return list(dict.fromkeys(p.localized_name(lang) for p in self._programs))
 
     @property
     def current_option(self) -> str:

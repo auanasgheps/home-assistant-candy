@@ -67,6 +67,9 @@
       },
       "wash_scheduled_finish": {
         "name": "Wash scheduled finish"
+      },
+      "tumble_total_cycles": {
+        "name": "Total de ciclos de secagem"
       }
     },
     "select": {
@@ -100,6 +103,14 @@
       },
       "dishwasher_stop_button": {
         "name": "Parar máquina de lavar loiça"
+      }
+    },
+    "switch": {
+      "dryer_anti_crease_switch": {
+        "name": "Antirrugas"
+      },
+      "dryer_best_ironing_switch": {
+        "name": "Engomagem fácil"
       }
     }
   },

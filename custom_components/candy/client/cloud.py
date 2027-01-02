@@ -104,13 +104,20 @@ async def fetch_appliance_data(
     """
     tokens = await _authenticate(session, email, password)
     appliances = await _fetch_appliances(session, tokens)
-    is_dw_only = expected_types == frozenset({"dishwasher"})
+    needs_wm_dl = not expected_types or bool(
+        expected_types - {"dishwasher", "tumble_dryer"}
+    )
     downloadable_programs = (
-        [] if is_dw_only else await _fetch_downloadable_programs(session, tokens)
+        await _fetch_downloadable_programs(session, tokens) if needs_wm_dl else []
     )
     dw_downloadable_programs = (
         await _fetch_dishwasher_downloadable_programs(session, tokens)
         if not expected_types or "dishwasher" in expected_types
+        else []
+    )
+    td_downloadable_programs = (
+        await _fetch_dryer_downloadable_programs(session, tokens)
+        if not expected_types or "tumble_dryer" in expected_types
         else []
     )
     return _resolve_appliances(
@@ -121,6 +128,7 @@ async def fetch_appliance_data(
         expected_types,
         known_mac,
         known_serial,
+        td_downloadable_programs=td_downloadable_programs,
     )
 
 
@@ -280,6 +288,38 @@ async def _fetch_dishwasher_downloadable_programs(
         return []
 
 
+async def _fetch_dryer_downloadable_programs(
+    session: aiohttp.ClientSession,
+    tokens: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Fetch downloadable tumble dryer programs catalog from Simply-Fi if available."""
+    headers = {
+        "id-token": tokens["id_token"],
+        "cognito-token": tokens["cognito_token"],
+        "Authorization": f"Bearer {tokens['id_token']}",
+        "Salesforce-Auth": "1",
+        "User-Agent": _HON_USER_AGENT,
+    }
+    try:
+        async with session.get(
+            f"{_SIMPLY_FI_BASE}/api/v1/td_wifi_download_programs.json",
+            headers=headers,
+        ) as resp:
+            if resp.status != 200:
+                return []
+            data = await resp.json()
+            raw = (
+                data
+                if isinstance(data, list)
+                else data.get("td_wifi_download_programs", [])
+            )
+            return [
+                e.get("td_wifi_download_program", e) for e in raw if isinstance(e, dict)
+            ]
+    except Exception:
+        return []
+
+
 def _raw_appliance_type(raw: dict[str, Any]) -> str:
     """Extract normalized appliance type from a raw Simply-Fi appliance dict."""
     return (
@@ -293,6 +333,7 @@ def _build_appliance_data(
     raw: dict[str, Any],
     downloadable_programs: list[dict[str, Any]],
     dw_downloadable_programs: list[dict[str, Any]],
+    td_downloadable_programs: list[dict[str, Any]],
     allow_empty_programs: bool,
 ) -> CloudApplianceData | None:
     """Convert a raw Simply-Fi appliance dict into CloudApplianceData.
@@ -311,7 +352,12 @@ def _build_appliance_data(
         )
         return None
 
-    dl_progs = dw_downloadable_programs if is_dishwasher else downloadable_programs
+    if is_dishwasher:
+        dl_progs = dw_downloadable_programs
+    elif app_type == "tumble_dryer":
+        dl_progs = td_downloadable_programs
+    else:
+        dl_progs = downloadable_programs
 
     return CloudApplianceData(
         mac_address=str(raw.get("mac_address") or ""),
@@ -369,8 +415,11 @@ def _resolve_appliances(
     expected_types: frozenset[str],
     known_mac: str,
     known_serial: str,
+    *,
+    td_downloadable_programs: list[dict[str, Any]] | None = None,
 ) -> CloudFetchResult:
     """Resolve Simply-Fi appliances to a single match or a list of compatible candidates."""
+    td_dl = td_downloadable_programs if td_downloadable_programs is not None else []
     raw_candidates = [
         entry["appliance"]
         for entry in appliances
@@ -393,7 +442,11 @@ def _resolve_appliances(
     )
     if exact is not None:
         built = _build_appliance_data(
-            exact, downloadable_programs, dw_downloadable_programs, allow_empty_programs
+            exact,
+            downloadable_programs,
+            dw_downloadable_programs,
+            td_dl,
+            allow_empty_programs,
         )
         if built is None:
             raise SimplyFiCloudError(
@@ -421,6 +474,7 @@ def _resolve_appliances(
                 raw,
                 downloadable_programs,
                 dw_downloadable_programs,
+                td_dl,
                 allow_empty_programs,
             )
         )

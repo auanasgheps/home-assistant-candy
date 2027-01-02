@@ -18,13 +18,15 @@ from homeassistant.helpers.update_coordinator import (
 from .client import (
     CandyClient,
     DishwasherProgram,
+    TumbleDryerProgram,
     WashingMachineStatus,
     WashingMachineWashProgram,
     is_open_door_supported,
     parse_dish_programs,
+    parse_dryer_programs,
     parse_wash_programs,
 )
-from .client.model import DishwasherStatus, MachineState
+from .client.model import DishwasherStatus, MachineState, TumbleDryerStatus
 from .const import (
     CONF_KEY_INTERFACE_TYPE,
     CONF_KEY_MODE,
@@ -42,6 +44,9 @@ from .const import (
     UNIQUE_ID_DISHWASHER_HALF_LOAD_SWITCH,
     UNIQUE_ID_DISHWASHER_PROGRAM_SELECT,
     UNIQUE_ID_DISHWASHER_THREE_IN_ONE_SWITCH,
+    UNIQUE_ID_TUMBLE_ANTI_CREASE_SWITCH,
+    UNIQUE_ID_TUMBLE_BEST_IRONING_SWITCH,
+    UNIQUE_ID_TUMBLE_PROGRAM_SELECT,
     UNIQUE_ID_WASH_DETERGENT_AUTODOSE,
     UNIQUE_ID_WASH_EXTRA_DOSE_SWITCH,
     UNIQUE_ID_WASH_NFC_SWITCH,
@@ -53,7 +58,9 @@ from .const import (
 from .coordinator import CandyDataUpdateCoordinator
 from .helpers import (
     dishwasher_device_info,
+    dryer_device_info,
     find_dishwasher_program,
+    is_modern_dryer,
     remote_control_enabled,
     supports_autodose,
     wash_device_info,
@@ -92,6 +99,34 @@ async def async_setup_entry(
             )
 
         async_add_entities(switches)
+        return
+
+    if isinstance(coordinator.data, TumbleDryerStatus):
+        interface_type = config_entry.data.get(CONF_KEY_INTERFACE_TYPE, "")
+        if is_modern_dryer(interface_type):
+            dryer_programs = [
+                p
+                for p in parse_dryer_programs(
+                    config_entry.data.get(CONF_KEY_PROGRAMS, [])
+                )
+                if p.selector_position != 15
+            ]
+            if dryer_programs:
+                td_switches: list[SwitchEntity] = []
+                if any(p.supports_anticrease for p in dryer_programs):
+                    td_switches.append(
+                        CandyDryerAntiCreaseSwitch(
+                            coordinator, config_entry, dryer_programs
+                        )
+                    )
+                if any(p.supports_best_ironing for p in dryer_programs):
+                    td_switches.append(
+                        CandyDryerBestIroningSwitch(
+                            coordinator, config_entry, dryer_programs
+                        )
+                    )
+                if td_switches:
+                    async_add_entities(td_switches)
         return
 
     if not isinstance(coordinator.data, WashingMachineStatus):
@@ -658,3 +693,133 @@ class DishwasherAutoDoorSwitch(_CandyDishwasherSwitchBase):
 
     def _panel_value(self) -> bool:
         return bool(self.status.door_open_allowed)
+
+
+class _CandyDryerOptionSwitchBase(CoordinatorEntity, SwitchEntity):
+    """Base switch for modern tdlibrary tumble dryer OptMsk options."""
+
+    _attr_has_entity_name = True
+    _bitmask: int = 0
+
+    def __init__(
+        self,
+        coordinator: DataUpdateCoordinator,
+        config_entry: ConfigEntry,
+        programs: list[TumbleDryerProgram],
+    ) -> None:
+        super().__init__(coordinator)
+        self.config_entry = config_entry
+        self.config_id = config_entry.entry_id
+        self._programs = programs
+        self._is_on: bool = False
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        registry = er.async_get(self.hass)
+        target_unique_id = UNIQUE_ID_TUMBLE_PROGRAM_SELECT.format(self.config_id)
+
+        @callback
+        def _on_state_changed(event: Any) -> None:
+            entity_id: str = event.data.get("entity_id", "")
+            if not entity_id.startswith("select."):
+                return
+            entry = registry.async_get(entity_id)
+            if (
+                entry is not None
+                and entry.config_entry_id == self.config_id
+                and entry.unique_id == target_unique_id
+            ):
+                new_state = event.data.get("new_state")
+                if new_state is not None and new_state.state not in (
+                    "unavailable",
+                    "unknown",
+                ):
+                    prog = self._active_program()
+                    if prog is None or not (prog.mask1 & self._bitmask):
+                        self._is_on = False
+                self.async_write_ha_state()
+
+        self.async_on_remove(
+            self.hass.bus.async_listen(EVENT_STATE_CHANGED, _on_state_changed)
+        )
+
+    def _active_program(self) -> TumbleDryerProgram | None:
+        registry = er.async_get(self.hass)
+        entity_id = registry.async_get_entity_id(
+            "select",
+            DOMAIN,
+            UNIQUE_ID_TUMBLE_PROGRAM_SELECT.format(self.config_id),
+        )
+        if entity_id is not None:
+            state = self.hass.states.get(entity_id)
+            if state is not None and state.state not in ("unavailable", "unknown"):
+                lang = self.config_entry.data.get(
+                    CONF_KEY_PROGRAM_LANGUAGE, self.hass.config.language
+                )
+                match = next(
+                    (
+                        p
+                        for p in self._programs
+                        if p.localized_name(lang) == state.state
+                    ),
+                    None,
+                )
+                if match is not None:
+                    return match
+        return self._programs[0] if self._programs else None
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        return dryer_device_info(self.config_entry)
+
+    @property
+    def available(self) -> bool:
+        if not super().available:
+            return False
+        status = self.coordinator.data
+        if not isinstance(status, TumbleDryerStatus):
+            return False
+        if not status.remote_control or status.machine_state not in (
+            MachineState.IDLE,
+            MachineState.FINISHED1,
+            MachineState.FINISHED2,
+        ):
+            return False
+        prog = self._active_program()
+        return prog is not None and bool(prog.mask1 & self._bitmask)
+
+    @property
+    def is_on(self) -> bool:
+        return self._is_on
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        self._is_on = True
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        self._is_on = False
+        self.async_write_ha_state()
+
+
+class CandyDryerAntiCreaseSwitch(_CandyDryerOptionSwitchBase):
+    """Toggle Anti-Crease option (OptMsk bit 16) for modern tumble dryers."""
+
+    _attr_translation_key = "dryer_anti_crease_switch"
+    _attr_icon = "mdi:iron-outline"
+    _bitmask = 16
+
+    @property
+    def unique_id(self) -> str:
+        return UNIQUE_ID_TUMBLE_ANTI_CREASE_SWITCH.format(self.config_id)
+
+
+class CandyDryerBestIroningSwitch(_CandyDryerOptionSwitchBase):
+    """Toggle Best Ironing option (OptMsk bit 4) for modern tumble dryers."""
+
+    _attr_translation_key = "dryer_best_ironing_switch"
+    _attr_icon = "mdi:iron"
+    _bitmask = 4
+
+    @property
+    def unique_id(self) -> str:
+        return UNIQUE_ID_TUMBLE_BEST_IRONING_SWITCH.format(self.config_id)

@@ -20,14 +20,20 @@ from homeassistant.helpers.update_coordinator import (
 from homeassistant.util import dt as dt_util
 
 from .client import (
+    TD_RECIPE_UI_STANDARD,
+    TD_RECIPE_UI_TIMED,
+    TD_TIME_KEY_TO_MINUTES,
     CandyClient,
     DishwasherProgram,
     DownloadableProgram,
+    ModernDryerCommandBuilder,
     TumbleDryerProgram,
     TumbleDryerStatus,
     WashingMachineStatistics,
     WashingMachineStatus,
     WashingMachineWashProgram,
+    compute_dryer_opt_mask,
+    encode_dryer_recipe_id,
     get_dishwasher_command_builder,
     get_dryer_command_builder,
     is_legacy_dishwasher,
@@ -96,6 +102,8 @@ from .const import (
     UNIQUE_ID_DISHWASHER_STOP_BUTTON,
     UNIQUE_ID_DISHWASHER_THREE_IN_ONE_SWITCH,
     UNIQUE_ID_TUMBLE_ANTI_CREASE_BUTTON,
+    UNIQUE_ID_TUMBLE_ANTI_CREASE_SWITCH,
+    UNIQUE_ID_TUMBLE_BEST_IRONING_SWITCH,
     UNIQUE_ID_TUMBLE_CHECKUP_BUTTON,
     UNIQUE_ID_TUMBLE_DELAY_NUMBER,
     UNIQUE_ID_TUMBLE_DRY_LEVEL_SELECT,
@@ -136,6 +144,8 @@ from .helpers import (
     dryer_device_info,
     find_dishwasher_program,
     is_dualtech,
+    is_dualtech_dryer,
+    is_modern_dryer,
     is_washer_dryer,
     localized_notification_text,
     remote_control_enabled,
@@ -252,7 +262,10 @@ async def async_setup_entry(
     if isinstance(coordinator.data, TumbleDryerStatus):
         dryer_client: CandyClient = hass.data[DOMAIN][config_id][DATA_KEY_CLIENT]
         raw_programs = config_entry.data.get(CONF_KEY_PROGRAMS, [])
+        interface_type = config_entry.data.get(CONF_KEY_INTERFACE_TYPE, "")
         dryer_programs = parse_dryer_programs(raw_programs)
+        if is_modern_dryer(interface_type):
+            dryer_programs = [p for p in dryer_programs if p.selector_position != 15]
 
         dryer_buttons: list[ButtonEntity] = [
             CandyDryerStartButton(
@@ -261,10 +274,19 @@ async def async_setup_entry(
             CandyDryerStopButton(coordinator, config_entry, dryer_client),
             CandyDryerPauseButton(coordinator, config_entry, dryer_client),
             CandyDryerResumeButton(coordinator, config_entry, dryer_client),
-            CandyDryerAntiCreaseCancelButton(coordinator, config_entry, dryer_client),
-            CandyDryerCheckUpButton(coordinator, config_entry, dryer_client),
-            CandyDryerResetWarningsButton(coordinator, config_entry, dryer_client),
         ]
+        if is_dualtech_dryer(interface_type):
+            dryer_buttons.append(
+                CandyDryerAntiCreaseCancelButton(
+                    coordinator, config_entry, dryer_client
+                )
+            )
+        dryer_buttons.extend(
+            [
+                CandyDryerCheckUpButton(coordinator, config_entry, dryer_client),
+                CandyDryerResetWarningsButton(coordinator, config_entry, dryer_client),
+            ]
+        )
         async_add_entities(dryer_buttons)
         return
 
@@ -1262,6 +1284,15 @@ class CandyDryerStartButton(CandyDryerButtonBase):
             except (ValueError, TypeError):
                 return 0.0
 
+        def _get_switch_state(unique_id_template: str) -> bool:
+            entity_id = registry.async_get_entity_id(
+                "switch", DOMAIN, unique_id_template.format(self.config_id)
+            )
+            if entity_id is None:
+                return False
+            state = self.hass.states.get(entity_id)
+            return state is not None and state.state == "on"
+
         program_name = _get_select_state(UNIQUE_ID_TUMBLE_PROGRAM_SELECT)
         dry_level_option = _get_select_state(UNIQUE_ID_TUMBLE_DRY_LEVEL_SELECT)
         time_option = _get_select_state(UNIQUE_ID_TUMBLE_TIME_SELECT)
@@ -1296,15 +1327,104 @@ class CandyDryerStartButton(CandyDryerButtonBase):
         ):
             selected_time = int(time_option)
         elif not program.set_dry_level and program.set_time_level:
-            selected_time = (
-                program.default_time_level if program.default_time_level > 0 else 30
-            )
+            if isinstance(builder, ModernDryerCommandBuilder):
+                selected_time = TD_TIME_KEY_TO_MINUTES.get(
+                    program.default_time_level, 70
+                )
+            else:
+                selected_time = (
+                    program.default_time_level if program.default_time_level > 0 else 30
+                )
 
         rapid_level = (
             RAPID_LEVEL_TO_VALUE.get(rapid_option or "", 0) if program.set_rapido else 0
         )
 
-        if rapid_level > 0:
+        if isinstance(builder, ModernDryerCommandBuilder):
+            anticrease = _get_switch_state(UNIQUE_ID_TUMBLE_ANTI_CREASE_SWITCH)
+            best_ironing = _get_switch_state(UNIQUE_ID_TUMBLE_BEST_IRONING_SWITCH)
+            opt_mask = compute_dryer_opt_mask(program.mask1, anticrease, best_ironing)
+            pr_str = program.localized_name(lang)
+            target_dt = dt_util.utcnow() + timedelta(minutes=delay_minutes)
+
+            if rapid_level > 0:
+                recipe_id = encode_dryer_recipe_id(
+                    TD_RECIPE_UI_TIMED, program.selector_position, target_dt
+                )
+                if delay_minutes > 0:
+                    params = builder.build_rapid_delay_start(
+                        program.selector_position,
+                        rapid_level,
+                        delay_minutes,
+                        opt_mask=opt_mask,
+                        recipe_id=recipe_id,
+                        pr_str=pr_str,
+                    )
+                else:
+                    params = builder.build_rapid_start(
+                        program.selector_position,
+                        rapid_level,
+                        opt_mask=opt_mask,
+                        recipe_id=recipe_id,
+                        pr_str=pr_str,
+                    )
+            elif selected_time is not None:
+                recipe_id = encode_dryer_recipe_id(
+                    TD_RECIPE_UI_TIMED, program.selector_position, target_dt
+                )
+                if delay_minutes > 0:
+                    params = builder.build_timed_delay_start(
+                        program.selector_position,
+                        selected_time,
+                        delay_minutes,
+                        opt_mask=opt_mask,
+                        recipe_id=recipe_id,
+                        pr_str=pr_str,
+                    )
+                else:
+                    params = builder.build_timed_start(
+                        program.selector_position,
+                        selected_time,
+                        opt_mask=opt_mask,
+                        recipe_id=recipe_id,
+                        pr_str=pr_str,
+                    )
+            else:
+                recipe_id = encode_dryer_recipe_id(
+                    TD_RECIPE_UI_STANDARD, program.selector_position, target_dt
+                )
+                # Confirmed via ProgramActivityV2.java:215-231, 769-785:
+                # Fixed programs with set_dry_level=False send default_drying_level (including 0).
+                if program.set_dry_level:
+                    effective_dry_level = (
+                        dry_level
+                        if dry_level > 0
+                        else (
+                            program.default_drying_level
+                            if program.default_drying_level > 0
+                            else 1
+                        )
+                    )
+                else:
+                    effective_dry_level = program.default_drying_level
+                if delay_minutes > 0:
+                    params = builder.build_delay_start(
+                        program.selector_position,
+                        effective_dry_level,
+                        delay_minutes,
+                        opt_mask=opt_mask,
+                        recipe_id=recipe_id,
+                        pr_str=pr_str,
+                    )
+                else:
+                    params = builder.build_standard_start(
+                        program.selector_position,
+                        effective_dry_level,
+                        opt_mask=opt_mask,
+                        recipe_id=recipe_id,
+                        pr_str=pr_str,
+                    )
+        elif rapid_level > 0:
             if delay_minutes > 0:
                 params = builder.build_rapid_delay_start(
                     program.selector_position, rapid_level, delay_minutes

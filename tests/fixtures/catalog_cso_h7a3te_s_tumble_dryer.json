@@ -1,0 +1,1576 @@
+{
+  "appliance_model": "CSO H7A3TE-S",
+  "interface_type": "TD_SMARTPRO_5D_HP_DOOR",
+  "appliance_type": "tumble_dryer",
+  "brand": "candy",
+  "programs": [
+    {
+      "program": {
+        "id": "d946bf50-b071-41f4-b1d4-3a908de5a7e4",
+        "name": "OFF",
+        "position": 0,
+        "icon": "",
+        "description": "",
+        "hidden": false,
+        "created_at": "2019-07-02T09:56:01.018Z",
+        "updated_at": "2019-07-02T09:56:01.018Z",
+        "command_parameters": [
+          {
+            "command_parameter": {
+              "name": "temperature",
+              "datatype": "mixed",
+              "validation": ""
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "duration",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask2",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask1",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_rapido",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_dry_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "max_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_drying_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "selector_position",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "program_type",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "program": {
+        "id": "43079cd7-ae89-4d2a-a3e1-25dfb43ae2df",
+        "name": "NFC_TD_PROGRAM_NAME_WHITES",
+        "position": 1,
+        "icon": "",
+        "description": "NFC_TD_PROGRAM_NAME_WHITES_DESCRIPTION",
+        "hidden": false,
+        "created_at": "2019-07-02T09:56:01.160Z",
+        "updated_at": "2019-07-02T09:56:01.160Z",
+        "command_parameters": [
+          {
+            "command_parameter": {
+              "name": "set_rapido",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "temperature",
+              "datatype": "mixed",
+              "validation": ""
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "duration",
+              "datatype": "mixed",
+              "validation": "150"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask2",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_time_level",
+              "datatype": "mixed",
+              "validation": "1"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_dry_level",
+              "datatype": "mixed",
+              "validation": "1"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "max_time_level",
+              "datatype": "mixed",
+              "validation": "20"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_time_level",
+              "datatype": "mixed",
+              "validation": "5"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_drying_level",
+              "datatype": "mixed",
+              "validation": "2"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "selector_position",
+              "datatype": "mixed",
+              "validation": "1"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "program_type",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask1",
+              "datatype": "mixed",
+              "validation": "20"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "program": {
+        "id": "1b840de9-5f4d-4266-90a7-48c1cdf37c7b",
+        "name": "NFC_TD_PROGRAM_NAME_ECO",
+        "position": 2,
+        "icon": "",
+        "description": "NFC_TD_PROGRAM_NAME_ECO_DESCRIPTION",
+        "hidden": false,
+        "created_at": "2019-07-02T09:56:01.277Z",
+        "updated_at": "2019-07-02T09:56:01.277Z",
+        "command_parameters": [
+          {
+            "command_parameter": {
+              "name": "max_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "temperature",
+              "datatype": "mixed",
+              "validation": ""
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "duration",
+              "datatype": "mixed",
+              "validation": "160"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask2",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_dry_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "selector_position",
+              "datatype": "mixed",
+              "validation": "2"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "program_type",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_drying_level",
+              "datatype": "mixed",
+              "validation": "2"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_rapido",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask1",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "program": {
+        "id": "480a3754-3491-4754-b982-53f5b3563534",
+        "name": "NFC_TD_PROGRAM_NAME_WHITES",
+        "position": 3,
+        "icon": "",
+        "description": "NFC_TD_PROGRAM_NAME_WHITES_DESCRIPTION",
+        "hidden": false,
+        "created_at": "2019-07-02T09:56:01.387Z",
+        "updated_at": "2019-07-02T09:56:01.387Z",
+        "command_parameters": [
+          {
+            "command_parameter": {
+              "name": "program_type",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "selector_position",
+              "datatype": "mixed",
+              "validation": "3"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_drying_level",
+              "datatype": "mixed",
+              "validation": "2"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_dry_level",
+              "datatype": "mixed",
+              "validation": "1"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_time_level",
+              "datatype": "mixed",
+              "validation": "1"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_rapido",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask1",
+              "datatype": "mixed",
+              "validation": "20"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask2",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "duration",
+              "datatype": "mixed",
+              "validation": "150"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "temperature",
+              "datatype": "mixed",
+              "validation": ""
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_time_level",
+              "datatype": "mixed",
+              "validation": "5"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "max_time_level",
+              "datatype": "mixed",
+              "validation": "20"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "program": {
+        "id": "ca75dffa-9ee6-409f-b5c5-6d485482562d",
+        "name": "NFC_TD_PROGRAM_NAME_JEANS",
+        "position": 4,
+        "icon": "",
+        "description": "NFC_TD_PROGRAM_NAME_JEANS_DESCRIPTION",
+        "hidden": false,
+        "created_at": "2019-07-02T09:56:01.506Z",
+        "updated_at": "2019-07-02T09:56:01.506Z",
+        "command_parameters": [
+          {
+            "command_parameter": {
+              "name": "program_type",
+              "datatype": "mixed",
+              "validation": "3"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "selector_position",
+              "datatype": "mixed",
+              "validation": "4"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_drying_level",
+              "datatype": "mixed",
+              "validation": "4"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "max_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_dry_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask2",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "duration",
+              "datatype": "mixed",
+              "validation": "130"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "temperature",
+              "datatype": "mixed",
+              "validation": ""
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_rapido",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask1",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "program": {
+        "id": "48b19b91-fd9e-42ee-a66c-574f8fa8b5b3",
+        "name": "NFC_TD_PROGRAM_NAME_DARKS_AND_COLOURED",
+        "position": 5,
+        "icon": "",
+        "description": "NFC_TD_PROGRAM_NAME_DARKS_AND_COLOURED_DESCRIPTION",
+        "hidden": false,
+        "created_at": "2019-07-02T09:56:01.635Z",
+        "updated_at": "2019-07-02T09:56:01.635Z",
+        "command_parameters": [
+          {
+            "command_parameter": {
+              "name": "selector_position",
+              "datatype": "mixed",
+              "validation": "5"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_dry_level",
+              "datatype": "mixed",
+              "validation": "1"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_rapido",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask1",
+              "datatype": "mixed",
+              "validation": "20"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask2",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "temperature",
+              "datatype": "mixed",
+              "validation": ""
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_drying_level",
+              "datatype": "mixed",
+              "validation": "2"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "max_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "duration",
+              "datatype": "mixed",
+              "validation": "120"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "program_type",
+              "datatype": "mixed",
+              "validation": "3"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "program": {
+        "id": "9f902572-07f1-43bc-a435-c8e010b9a74d",
+        "name": "NFC_TD_PROGRAM_NAME_SYNTHETICS",
+        "position": 6,
+        "icon": "",
+        "description": "NFC_TD_PROGRAM_NAME_SYNTHETICS_DESCRIPTION",
+        "hidden": false,
+        "created_at": "2019-07-02T09:56:01.775Z",
+        "updated_at": "2019-07-02T09:56:01.775Z",
+        "command_parameters": [
+          {
+            "command_parameter": {
+              "name": "program_type",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "selector_position",
+              "datatype": "mixed",
+              "validation": "6"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_drying_level",
+              "datatype": "mixed",
+              "validation": "2"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_time_level",
+              "datatype": "mixed",
+              "validation": "5"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_dry_level",
+              "datatype": "mixed",
+              "validation": "1"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask1",
+              "datatype": "mixed",
+              "validation": "20"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask2",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "temperature",
+              "datatype": "mixed",
+              "validation": ""
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "max_time_level",
+              "datatype": "mixed",
+              "validation": "13"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_time_level",
+              "datatype": "mixed",
+              "validation": "1"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "duration",
+              "datatype": "mixed",
+              "validation": "100"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_rapido",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "program": {
+        "id": "0839dc31-a121-45fa-ae13-134c52026fb6",
+        "name": "NFC_TD_PROGRAM_NAME_SHIRTS",
+        "position": 7,
+        "icon": "",
+        "description": "NFC_TD_PROGRAM_NAME_SHIRTS_DESCRIPTION",
+        "hidden": false,
+        "created_at": "2019-07-02T09:56:01.903Z",
+        "updated_at": "2019-07-02T09:56:01.903Z",
+        "command_parameters": [
+          {
+            "command_parameter": {
+              "name": "program_type",
+              "datatype": "mixed",
+              "validation": "3"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "selector_position",
+              "datatype": "mixed",
+              "validation": "7"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_drying_level",
+              "datatype": "mixed",
+              "validation": "2"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_dry_level",
+              "datatype": "mixed",
+              "validation": "1"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_rapido",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask1",
+              "datatype": "mixed",
+              "validation": "20"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask2",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "duration",
+              "datatype": "mixed",
+              "validation": "70"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "temperature",
+              "datatype": "mixed",
+              "validation": ""
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "max_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "program": {
+        "id": "43ac5ccf-eadf-4ded-96b5-ce165000eca2",
+        "name": "NFC_TD_PROGRAM_NAME_WOOLMARK",
+        "position": 8,
+        "icon": "",
+        "description": "NFC_TD_PROGRAM_NAME_WOOLMARK_DESCRIPTION",
+        "hidden": false,
+        "created_at": "2019-07-02T09:56:02.021Z",
+        "updated_at": "2019-07-02T09:56:02.021Z",
+        "command_parameters": [
+          {
+            "command_parameter": {
+              "name": "mask1",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "temperature",
+              "datatype": "mixed",
+              "validation": ""
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "duration",
+              "datatype": "mixed",
+              "validation": "70"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask2",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_rapido",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_drying_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "selector_position",
+              "datatype": "mixed",
+              "validation": "8"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_dry_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "program_type",
+              "datatype": "mixed",
+              "validation": "2"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "max_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "program": {
+        "id": "4bb48e27-7e1d-4dc4-a028-3aae4c29763a",
+        "name": "NFC_TD_PROGRAM_NAME_DAILY_PERFECT_59_MIN",
+        "position": 9,
+        "icon": "",
+        "description": "NFC_TD_PROGRAM_NAME_DAILY_PERFECT_59_MIN_DESCRIPTION",
+        "hidden": false,
+        "created_at": "2019-07-02T09:56:02.154Z",
+        "updated_at": "2019-07-02T09:56:02.154Z",
+        "command_parameters": [
+          {
+            "command_parameter": {
+              "name": "duration",
+              "datatype": "mixed",
+              "validation": "59"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask2",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "temperature",
+              "datatype": "mixed",
+              "validation": ""
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_dry_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "selector_position",
+              "datatype": "mixed",
+              "validation": "9"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask1",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_rapido",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "max_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_drying_level",
+              "datatype": "mixed",
+              "validation": "2"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "program_type",
+              "datatype": "mixed",
+              "validation": "3"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "program": {
+        "id": "8e8abd90-044d-4817-986a-4e684642fbb8",
+        "name": "NFC_TD_PROGRAM_NAME_DAILY_45_MIN",
+        "position": 10,
+        "icon": "",
+        "description": "NFC_TD_PROGRAM_NAME_DAILY_45_MIN_DESCRIPTION",
+        "hidden": false,
+        "created_at": "2019-07-02T09:56:02.266Z",
+        "updated_at": "2019-07-02T09:56:02.266Z",
+        "command_parameters": [
+          {
+            "command_parameter": {
+              "name": "mask1",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "program_type",
+              "datatype": "mixed",
+              "validation": "4"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "selector_position",
+              "datatype": "mixed",
+              "validation": "10"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_drying_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "max_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask2",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "duration",
+              "datatype": "mixed",
+              "validation": "45"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "temperature",
+              "datatype": "mixed",
+              "validation": ""
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_rapido",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_dry_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "program": {
+        "id": "f5d88029-9a15-400e-9f36-3d4cb6eff11c",
+        "name": "NFC_TD_PROGRAM_NAME_SAVING_30_MIN",
+        "position": 11,
+        "icon": "",
+        "description": "NFC_TD_PROGRAM_NAME_SAVING_30_MIN_DESCRIPTION",
+        "hidden": false,
+        "created_at": "2019-07-02T09:56:02.382Z",
+        "updated_at": "2019-07-02T09:56:02.382Z",
+        "command_parameters": [
+          {
+            "command_parameter": {
+              "name": "program_type",
+              "datatype": "mixed",
+              "validation": "4"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "selector_position",
+              "datatype": "mixed",
+              "validation": "11"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_drying_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "max_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_dry_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_rapido",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask1",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask2",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "duration",
+              "datatype": "mixed",
+              "validation": "30"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "temperature",
+              "datatype": "mixed",
+              "validation": ""
+            }
+          }
+        ]
+      }
+    },
+    {
+      "program": {
+        "id": "b611307c-dc69-4498-8617-b7e64660c341",
+        "name": "NFC_TD_PROGRAM_NAME_REFRESH",
+        "position": 12,
+        "icon": "",
+        "description": "NFC_TD_PROGRAM_NAME_REFRESH_DESCRIPTION",
+        "hidden": false,
+        "created_at": "2019-07-02T09:56:02.531Z",
+        "updated_at": "2019-07-02T09:56:02.531Z",
+        "command_parameters": [
+          {
+            "command_parameter": {
+              "name": "temperature",
+              "datatype": "mixed",
+              "validation": ""
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "duration",
+              "datatype": "mixed",
+              "validation": "20"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask2",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_rapido",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_dry_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "selector_position",
+              "datatype": "mixed",
+              "validation": "12"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask1",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "max_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_drying_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "program_type",
+              "datatype": "mixed",
+              "validation": "2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "program": {
+        "id": "770ef6d3-f651-4f26-b247-35347d30fb88",
+        "name": "NFC_TD_PROGRAM_NAME_RELAX_CREASES",
+        "position": 13,
+        "icon": "",
+        "description": "NFC_TD_PROGRAM_NAME_RELAX_CREASES_DESCRIPTION",
+        "hidden": false,
+        "created_at": "2019-07-02T09:56:02.704Z",
+        "updated_at": "2019-07-02T09:56:02.704Z",
+        "command_parameters": [
+          {
+            "command_parameter": {
+              "name": "duration",
+              "datatype": "mixed",
+              "validation": "12"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_dry_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_drying_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "program_type",
+              "datatype": "mixed",
+              "validation": "2"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "temperature",
+              "datatype": "mixed",
+              "validation": ""
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask2",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "selector_position",
+              "datatype": "mixed",
+              "validation": "13"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask1",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_rapido",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "max_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "program": {
+        "id": "11786d0f-2d3c-4e8d-b096-78aa58c27595",
+        "name": "NFC_TD_PROGRAM_NAME_SPORT_PLUS",
+        "position": 14,
+        "icon": "",
+        "description": "NFC_TD_PROGRAM_NAME_SPORT_PLUS_DESCRIPTION",
+        "hidden": false,
+        "created_at": "2019-07-02T09:56:02.806Z",
+        "updated_at": "2019-07-02T09:56:02.806Z",
+        "command_parameters": [
+          {
+            "command_parameter": {
+              "name": "default_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "max_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "program_type",
+              "datatype": "mixed",
+              "validation": "3"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "selector_position",
+              "datatype": "mixed",
+              "validation": "14"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_drying_level",
+              "datatype": "mixed",
+              "validation": "3"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_dry_level",
+              "datatype": "mixed",
+              "validation": "1"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_rapido",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask2",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "duration",
+              "datatype": "mixed",
+              "validation": "95"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "temperature",
+              "datatype": "mixed",
+              "validation": ""
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask1",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "program": {
+        "id": "cecee233-f344-4f8a-ba76-c86df8ab489e",
+        "name": "NFC_TD_PROGRAM_NAME_SMALL_LOAD",
+        "position": 15,
+        "icon": "",
+        "description": "NFC_TD_PROGRAM_NAME_SMALL_LOAD_DESCRIPTION",
+        "hidden": false,
+        "created_at": "2019-07-02T09:56:02.918Z",
+        "updated_at": "2019-07-02T09:56:02.918Z",
+        "command_parameters": [
+          {
+            "command_parameter": {
+              "name": "mask1",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "mask2",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "temperature",
+              "datatype": "mixed",
+              "validation": ""
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "program_type",
+              "datatype": "mixed",
+              "validation": "3"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "selector_position",
+              "datatype": "mixed",
+              "validation": "15"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_drying_level",
+              "datatype": "mixed",
+              "validation": "3"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "default_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "max_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_dry_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_time_level",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "set_rapido",
+              "datatype": "mixed",
+              "validation": "0"
+            }
+          },
+          {
+            "command_parameter": {
+              "name": "duration",
+              "datatype": "mixed",
+              "validation": "59"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

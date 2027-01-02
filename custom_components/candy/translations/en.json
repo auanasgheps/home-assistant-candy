@@ -482,6 +482,9 @@
       },
       "wine_cooler_lower_program": {
         "name": "Lower zone program"
+      },
+      "tumble_total_cycles": {
+        "name": "Total drying cycles"
       }
     },
     "light": {
@@ -548,7 +551,21 @@
           "45": "45 minutes",
           "60": "60 minutes",
           "90": "90 minutes",
-          "120": "120 minutes"
+          "120": "120 minutes",
+          "70": "70 minutes",
+          "80": "80 minutes",
+          "100": "100 minutes",
+          "110": "110 minutes",
+          "130": "130 minutes",
+          "140": "140 minutes",
+          "150": "150 minutes",
+          "160": "160 minutes",
+          "170": "170 minutes",
+          "180": "180 minutes",
+          "190": "190 minutes",
+          "200": "200 minutes",
+          "210": "210 minutes",
+          "220": "220 minutes"
         }
       },
       "wash_water_hardness": {
@@ -652,6 +669,12 @@
       },
       "dishwasher_auto_door_switch": {
         "name": "Auto open door"
+      },
+      "dryer_anti_crease_switch": {
+        "name": "Anti-crease"
+      },
+      "dryer_best_ironing_switch": {
+        "name": "Best ironing"
       }
     },
     "button": {

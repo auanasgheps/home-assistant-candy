@@ -890,6 +890,18 @@ class TumbleDryerProgram:
         )
 
     @property
+    def supports_anticrease(self) -> bool:
+        """Return True if program mask1 includes Anti-Crease (bit 16)."""
+        # Confirmed via DryerProgram.Options.AntiCrease = 16 (classes2.dex:332)
+        return bool(self.mask1 & 16)
+
+    @property
+    def supports_best_ironing(self) -> bool:
+        """Return True if program mask1 includes Best Ironing (bit 4)."""
+        # Confirmed via DryerProgram.Options.BestIroning = 4 (classes2.dex:330)
+        return bool(self.mask1 & 4)
+
+    @property
     def display_name(self) -> str:
         return self.localized_name("en")
 
@@ -1167,6 +1179,76 @@ class WashingMachineStatistics:
             total_drying_cycles=cotton_dry + synthetic_dry,
             drying_cotton_cycles=cotton_dry,
             drying_synthetic_cycles=synthetic_dry,
+        )
+
+
+_TD_LOW_ENERGY_KEYS = (
+    "sCottonHang",
+    "sCottonIron",
+    "sSynthHang",
+    "sSynthIron",
+    "sCottonT120",
+    "sSynthT120",
+    "sCottonT60",
+    "sSynthT60",
+)
+_TD_MID_ENERGY_KEYS = (
+    "sCottonStore",
+    "sSynthStore",
+    "sCottonT180",
+    "sSynthT180",
+)
+_TD_HIGH_ENERGY_KEYS = (
+    "sCottonBone",
+    "sSynthBone",
+    "sCottonTMax",
+    "sSynthTMax",
+)
+
+
+@dataclass
+class TumbleDryerStatistics:
+    """Cycle counters and energy impact breakdown for modern tdlibrary tumble dryers.
+
+    Confirmed via com.candy.tdlibrary.models.ApplianceStatus.setStatisticsAndData
+    (classes2.dex:615-678).
+    """
+
+    total_cycles: int
+    low_energy_cycles: int
+    mid_energy_cycles: int
+    high_energy_cycles: int
+
+    @classmethod
+    def from_json(cls, json: dict[str, Any]) -> TumbleDryerStatistics:
+        total = sum(
+            int(v)
+            for k, v in json.items()
+            if k.startswith("s")
+            and k[1:].isdigit()
+            and 1 <= int(k[1:]) <= 21
+            and str(v).isdigit()
+        )
+        low_energy = sum(
+            int(v)
+            for k, v in json.items()
+            if k in _TD_LOW_ENERGY_KEYS and str(v).isdigit()
+        )
+        mid_energy = sum(
+            int(v)
+            for k, v in json.items()
+            if k in _TD_MID_ENERGY_KEYS and str(v).isdigit()
+        )
+        high_energy = sum(
+            int(v)
+            for k, v in json.items()
+            if k in _TD_HIGH_ENERGY_KEYS and str(v).isdigit()
+        )
+        return cls(
+            total_cycles=total,
+            low_energy_cycles=low_energy,
+            mid_energy_cycles=mid_energy,
+            high_energy_cycles=high_energy,
         )
 
 

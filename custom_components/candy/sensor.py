@@ -47,6 +47,7 @@ from .client.model import (
     DryerProgramState,
     MachineState,
     OvenStatus,
+    TumbleDryerStatistics,
     TumbleDryerStatus,
     WasherDryerDryTarget,
     WashingMachineStatistics,
@@ -123,6 +124,7 @@ from .const import (
     UNIQUE_ID_TUMBLE_ERROR,
     UNIQUE_ID_TUMBLE_PROGRAM,
     UNIQUE_ID_TUMBLE_REMAINING_TIME,
+    UNIQUE_ID_TUMBLE_TOTAL_CYCLES,
     UNIQUE_ID_WASH_CHECKUP_RESULT,
     UNIQUE_ID_WASH_CYCLE_CAPACITY,
     UNIQUE_ID_WASH_CYCLE_STATUS,
@@ -296,18 +298,22 @@ async def async_setup_entry(
     elif isinstance(coordinator.data, TumbleDryerStatus):
         raw_programs = config_entry.data.get(CONF_KEY_PROGRAMS, [])
         dryer_programs = parse_dryer_programs(raw_programs)
-        async_add_entities(
-            [
-                CandyTumbleDryerSensor(coordinator, config_entry),
-                CandyTumbleProgramSensor(coordinator, config_entry, dryer_programs),
-                CandyTumbleStatusSensor(coordinator, config_entry),
-                CandyTumbleRemainingTimeSensor(coordinator, config_entry),
-                CandyTumbleDryLevelSensor(coordinator, config_entry),
-                CandyTumbleErrorCodeSensor(coordinator, config_entry),
-                CandyTumbleCheckUpStateSensor(coordinator, config_entry),
-                CandyTumbleDelaySensor(coordinator, config_entry),
-            ]
-        )
+        td_entities: list[CandyBaseSensor] = [
+            CandyTumbleDryerSensor(coordinator, config_entry),
+            CandyTumbleProgramSensor(coordinator, config_entry, dryer_programs),
+            CandyTumbleStatusSensor(coordinator, config_entry),
+            CandyTumbleRemainingTimeSensor(coordinator, config_entry),
+            CandyTumbleDryLevelSensor(coordinator, config_entry),
+            CandyTumbleErrorCodeSensor(coordinator, config_entry),
+            CandyTumbleCheckUpStateSensor(coordinator, config_entry),
+            CandyTumbleDelaySensor(coordinator, config_entry),
+        ]
+        stats_coordinator = hass.data[DOMAIN][config_id].get(DATA_KEY_STATS_COORDINATOR)
+        if stats_coordinator is not None:
+            td_entities.append(
+                CandyTumbleTotalCyclesSensor(stats_coordinator, config_entry)
+            )
+        async_add_entities(td_entities)
     elif isinstance(coordinator.data, OvenStatus):
         async_add_entities(
             [
@@ -2203,6 +2209,75 @@ class CandyTumbleDelaySensor(CandyBaseSensor):
         if self.coordinator.data is None:
             return None
         return cast(TumbleDryerStatus, self.coordinator.data).delay_value
+
+
+class CandyTumbleTotalCyclesSensor(CandyBaseSensor, RestoreSensor):
+    """Cumulative total drying cycles completed by a modern tumble dryer."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "tumble_total_cycles"
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _restored_cycles: int | None = None
+    _restored_attrs: dict[str, int] | None = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if (last := await self.async_get_last_sensor_data()) is not None:
+            with contextlib.suppress(TypeError, ValueError):
+                self._restored_cycles = int(str(last.native_value))
+        if (last_state := await self.async_get_last_state()) is not None:
+            attrs: dict[str, int] = {}
+            for key in (
+                "low_energy_cycles",
+                "mid_energy_cycles",
+                "high_energy_cycles",
+            ):
+                if key in last_state.attributes:
+                    with contextlib.suppress(TypeError, ValueError):
+                        attrs[key] = int(last_state.attributes[key])
+            if attrs:
+                self._restored_attrs = attrs
+
+    @property
+    def available(self) -> bool:
+        return super().available or self._restored_cycles is not None
+
+    def device_name(self) -> str:
+        return DEVICE_NAME_TUMBLE_DRYER
+
+    def suggested_area(self) -> str:
+        return SUGGESTED_AREA_BATHROOM
+
+    @property
+    def entity_category(self) -> EntityCategory:
+        return EntityCategory.DIAGNOSTIC
+
+    @property
+    def unique_id(self) -> str:
+        return UNIQUE_ID_TUMBLE_TOTAL_CYCLES.format(self.config_id)
+
+    @property
+    def native_value(self) -> StateType:
+        if self.coordinator.data is not None:
+            return cast(TumbleDryerStatistics, self.coordinator.data).total_cycles
+        return self._restored_cycles
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        if self.coordinator.data is not None:
+            stats = cast(TumbleDryerStatistics, self.coordinator.data)
+            return {
+                "low_energy_cycles": stats.low_energy_cycles,
+                "mid_energy_cycles": stats.mid_energy_cycles,
+                "high_energy_cycles": stats.high_energy_cycles,
+            }
+        if self._restored_attrs is not None:
+            return dict(self._restored_attrs)
+        return {}
+
+    @property
+    def icon(self) -> str:
+        return "mdi:counter"
 
 
 class CandyOvenSensor(CandyBaseSensor):

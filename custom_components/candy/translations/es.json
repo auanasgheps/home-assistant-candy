@@ -67,6 +67,9 @@
       },
       "wash_scheduled_finish": {
         "name": "Wash scheduled finish"
+      },
+      "tumble_total_cycles": {
+        "name": "Ciclos totales de secado"
       }
     },
     "select": {
@@ -100,6 +103,14 @@
       },
       "dishwasher_stop_button": {
         "name": "Detener lavavajillas"
+      }
+    },
+    "switch": {
+      "dryer_anti_crease_switch": {
+        "name": "Antiarrugas"
+      },
+      "dryer_best_ironing_switch": {
+        "name": "Planchado fácil"
       }
     }
   },

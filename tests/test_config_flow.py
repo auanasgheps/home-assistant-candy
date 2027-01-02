@@ -1072,7 +1072,7 @@ async def test_tumble_dryer_unsupported_interface_reverts_to_read_only(
         appliance_model="GVSH9A2DCE-80",
         serial_number="1234567890123456",
         purchase_date="2022-01-01",
-        interface_type="TD_SMARTPRO_WIFIBLE",
+        interface_type="TD_UNSUPPORTED_WIFIBLE",
         programs=[],
         downloadable_programs=[],
         brand="candy",

@@ -95,10 +95,12 @@ Washer-dryers combine standard washing controls with dedicated drying management
 ### Tumble Dryers
 
 - **Drying Programs:** Select from your dryer's full range of localized cycles.
-- **Target Dry Level vs. Timed Drying:** Choose between sensor-based dryness targets (*Iron Dry*, *Hang Dry*, *Store Dry*, *Bone Dry*) or set a fixed timed drying duration (e.g., 30, 45, 60, 90, or 120 minutes).
+- **Target Dry Level vs. Timed Drying:** Choose between sensor-based dryness targets (*Iron Dry*, *Hang Dry*, *Store Dry*, *Bone Dry*) or set a fixed timed drying duration (30–120 minutes on DualTech models; 70–220 minutes per program on Smart Pro models).
+- **Program Options (Smart Pro):** Toggle **Anti-crease** and **Best ironing** switches on supported programs before starting a cycle.
 - **Rapid Dry Option:** On programs that support rapid cycles (e.g. Whites, Mix & Dry, Synthetics), quickly select a rapid dry duration (30, 45, or 59 minutes).
-- **Delay Start & Countdown Tracking:** Schedule delays in 1-hour increments (up to 24 hours) and monitor the active countdown in real time via the dedicated **Dryer delay start** sensor.
-- **Anti-Crease Tumbling:** After drying completes, the dryer gently tumbles intermittently to prevent creases until unloaded. You can stop this at any time by pressing **Cancel Anti-Crease**.
+- **Delay Start & Countdown Tracking:** Schedule delays up to 24 hours (in 30-minute increments on Smart Pro 5D models, or 1-hour increments on DualTech and 3D models) and monitor the active countdown in real time via the dedicated **Dryer delay start** sensor.
+- **Anti-Crease Tumbling (DualTech):** After drying completes on DualTech models, the dryer gently tumbles intermittently to prevent creases until unloaded. You can stop this at any time by pressing **Cancel Anti-Crease**.
+- **Cycle Statistics (Smart Pro):** Smart Pro models expose a diagnostic **Total drying cycles** sensor with low, medium, and high energy impact cycle counts.
 - **Door Safety:** Cycles cannot be started while the door is open.
 
 ### Dishwashers
@@ -136,12 +138,13 @@ Washing appliances track usage with cycle counters that mirror official maintena
 
 ### Tumble Dryers
 
-Dryers use real-time hardware alerts rather than software cycle counters:
+Dryers use real-time hardware alerts for filter and tank care, complemented by cycle statistics on Smart Pro models:
 
 - **Lint Filter Alert:** Alerts you when the lint filter mesh needs to be cleaned to maintain optimal airflow.
 - **Water Tank Alert:** Alerts you when the condensate collection drawer is full and needs emptying.
 - **Clear Warnings:** After cleaning the filter or emptying the tank, tap **Reset Warnings** to clear the machine's warning indicator.
 - **Electronic Self Check-up:** Tap the **Self Check-up** button to run an automated hardware diagnostic test on the dryer's internal components.
+- **Total Drying Cycles (Smart Pro):** Tracks cumulative completed drying cycles and energy-impact breakdown (`low_energy_cycles`, `mid_energy_cycles`, `high_energy_cycles`) automatically after each cycle finishes.
 
 ### Dishwashers
 

@@ -12,7 +12,7 @@ from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
 )
 
-from .client import CandyClient, WashingMachineStatus
+from .client import CandyClient, WashingMachineStatus, dryer_supports_half_hour_delay
 from .client.model import DishwasherStatus, MachineState, TumbleDryerStatus
 from .const import (
     CONF_KEY_INTERFACE_TYPE,
@@ -134,6 +134,10 @@ class CandyDryerDelayNumber(CoordinatorEntity, NumberEntity):
         self.config_id = config_entry.entry_id
         self._client = client
         self._delay_minutes: int = 0
+        if dryer_supports_half_hour_delay(
+            config_entry.data.get(CONF_KEY_INTERFACE_TYPE, "")
+        ):
+            self._attr_native_step = 30
 
     @property
     def unique_id(self) -> str:

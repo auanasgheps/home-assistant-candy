@@ -23,10 +23,22 @@ from .dishwasher_commands import (
     supports_dishwasher_statistics as supports_dishwasher_statistics,
 )
 from .dryer_commands import (
+    MODERN_DRYER_PREFIXES as MODERN_DRYER_PREFIXES,
+    TD_MINUTES_TO_TIME_KEY as TD_MINUTES_TO_TIME_KEY,
+    TD_RECIPE_UI_EXTRA as TD_RECIPE_UI_EXTRA,
+    TD_RECIPE_UI_STANDARD as TD_RECIPE_UI_STANDARD,
+    TD_RECIPE_UI_TIMED as TD_RECIPE_UI_TIMED,
+    TD_TIME_KEY_TO_MINUTES as TD_TIME_KEY_TO_MINUTES,
     DryerCommandBuilder as DryerCommandBuilder,
     DualTechDryerCommandBuilder as DualTechDryerCommandBuilder,
+    ModernDryerCommandBuilder as ModernDryerCommandBuilder,
+    compute_dryer_opt_mask as compute_dryer_opt_mask,
+    dryer_supports_half_hour_delay as dryer_supports_half_hour_delay,
+    encode_dryer_recipe_id as encode_dryer_recipe_id,
     get_dryer_command_builder as get_dryer_command_builder,
     is_dualtech_dryer_interface as is_dualtech_dryer_interface,
+    is_modern_dryer_interface as is_modern_dryer_interface,
+    is_supported_dryer_interface as is_supported_dryer_interface,
 )
 from .model import (
     DishwasherProgram as DishwasherProgram,
@@ -36,6 +48,7 @@ from .model import (
     DownloadableProgram as DownloadableProgram,
     OvenStatus,
     TumbleDryerProgram as TumbleDryerProgram,
+    TumbleDryerStatistics as TumbleDryerStatistics,
     TumbleDryerStatus,
     WasherDryerDryTarget as WasherDryerDryTarget,
     WashingMachineStatistics,
@@ -242,6 +255,14 @@ class CandyClient:
             url = _statistics_url(self.device_ip, self.use_encryption)
             return await self._fetch_and_decode_endpoint_unlocked(url)
 
+    async def _fetch_direct_raw_statistics(self) -> dict[str, Any]:
+        """Fetch statistics via single-step GET /http-getStatistics.json (tdlibrary dryers).
+
+        Confirmed via com.candy.tdlibrary.netowrkingv2.APIAccessor (classes2.dex:254-264).
+        """
+        url = _statistics_url(self.device_ip, self.use_encryption)
+        return await self._fetch_and_decode_endpoint(url)
+
     async def _fetch_new_raw_statistics(self) -> dict[str, Any]:
         """Fetch statistics via modern GetStat=1 command on /http-write.json."""
         url = _new_statistics_url(
@@ -251,6 +272,8 @@ class CandyClient:
 
     async def fetch_raw_statistics(self) -> dict[str, Any]:
         """Fetch statistics counters payload according to interface protocol."""
+        if is_modern_dryer_interface(self.interface_type):
+            return await self._fetch_direct_raw_statistics()
         if is_new_statistics_interface(self.interface_type):
             return await self._fetch_new_raw_statistics()
 
@@ -425,12 +448,12 @@ class CandyClient:
     @backoff.on_exception(backoff.expo, JSONDecodeError, max_tries=3, logger=__name__)
     async def statistics_with_retry(
         self,
-    ) -> WashingMachineStatistics | DishwasherStatistics:
+    ) -> WashingMachineStatistics | DishwasherStatistics | TumbleDryerStatistics:
         return await self.fetch_statistics()
 
     async def fetch_statistics(
         self,
-    ) -> WashingMachineStatistics | DishwasherStatistics:
+    ) -> WashingMachineStatistics | DishwasherStatistics | TumbleDryerStatistics:
         resp_json = await self.fetch_raw_statistics()
         _LOGGER.debug(resp_json)
 
@@ -441,6 +464,8 @@ class CandyClient:
             )
 
         counters = resp_json["statusCounters"]
+        if is_modern_dryer_interface(self.interface_type) or "sCottonBone" in counters:
+            return TumbleDryerStatistics.from_json(counters)
         if (
             self.is_dishwasher
             or is_modern_dishwasher(self.interface_type)

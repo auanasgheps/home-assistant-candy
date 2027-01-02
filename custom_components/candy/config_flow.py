@@ -104,7 +104,7 @@ from .helpers import (
     cycles_remaining,
     is_dishwasher_digit_or_smooth_interface,
     is_dualtech,
-    is_dualtech_dryer,
+    is_supported_dryer,
     is_washer_dryer,
     supports_scheduled_checkup,
 )
@@ -426,7 +426,7 @@ def apply_cloud_appliance_data(
                 new_data[CONF_KEY_IS_WASHER_DRYER] = True
         except (KeyError, TypeError, ValueError):
             pass
-    if is_tumble_dryer and not is_dualtech_dryer(appliance.interface_type):
+    if is_tumble_dryer and not is_supported_dryer(appliance.interface_type):
         _LOGGER.warning(
             "Tumble dryer interface '%s' is not supported in Full Control mode; setting mode to Read-Only",
             appliance.interface_type,
