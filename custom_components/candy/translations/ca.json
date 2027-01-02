@@ -69,7 +69,18 @@
         "name": "Wash scheduled finish"
       },
       "tumble_total_cycles": {
-        "name": "Cicles totals d'assecatge"
+        "name": "Cicles totals",
+        "state_attributes": {
+          "low_energy_cycles": {
+            "name": "Cicles de baix impacte energètic"
+          },
+          "mid_energy_cycles": {
+            "name": "Cicles d'impacte energètic mitjà"
+          },
+          "high_energy_cycles": {
+            "name": "Cicles d'alt impacte energètic"
+          }
+        }
       }
     },
     "select": {
@@ -84,6 +95,31 @@
       },
       "wash_soil_select": {
         "name": "Nivell de brutícia"
+      },
+      "dryer_time_select": {
+        "name": "Assecatge per temps",
+        "state": {
+          "off": "Desactivat",
+          "30": "30 minuts",
+          "45": "45 minuts",
+          "60": "60 minuts",
+          "70": "70 minuts",
+          "80": "80 minuts",
+          "90": "90 minuts",
+          "100": "100 minuts",
+          "110": "110 minuts",
+          "120": "120 minuts",
+          "130": "130 minuts",
+          "140": "140 minuts",
+          "150": "150 minuts",
+          "160": "160 minuts",
+          "170": "170 minuts",
+          "180": "180 minuts",
+          "190": "190 minuts",
+          "200": "200 minuts",
+          "210": "210 minuts",
+          "220": "220 minuts"
+        }
       }
     },
     "number": {
@@ -110,7 +146,7 @@
         "name": "Antiarrugues"
       },
       "dryer_best_ironing_switch": {
-        "name": "Planxat fàcil"
+        "name": "Super planxat fàcil"
       }
     }
   },

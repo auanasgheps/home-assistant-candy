@@ -69,7 +69,18 @@
         "name": "Wash scheduled finish"
       },
       "tumble_total_cycles": {
-        "name": "Total de ciclos de secagem"
+        "name": "Total de ciclos",
+        "state_attributes": {
+          "low_energy_cycles": {
+            "name": "Ciclos de baixo impacto energético"
+          },
+          "mid_energy_cycles": {
+            "name": "Ciclos de impacto energético médio"
+          },
+          "high_energy_cycles": {
+            "name": "Ciclos de alto impacto energético"
+          }
+        }
       }
     },
     "select": {
@@ -84,6 +95,31 @@
       },
       "wash_soil_select": {
         "name": "Nível de sujidade"
+      },
+      "dryer_time_select": {
+        "name": "Tempo de secagem",
+        "state": {
+          "off": "Desativado",
+          "30": "30 minutos",
+          "45": "45 minutos",
+          "60": "60 minutos",
+          "70": "70 minutos",
+          "80": "80 minutos",
+          "90": "90 minutos",
+          "100": "100 minutos",
+          "110": "110 minutos",
+          "120": "120 minutos",
+          "130": "130 minutos",
+          "140": "140 minutos",
+          "150": "150 minutos",
+          "160": "160 minutos",
+          "170": "170 minutos",
+          "180": "180 minutos",
+          "190": "190 minutos",
+          "200": "200 minutos",
+          "210": "210 minutos",
+          "220": "220 minutos"
+        }
       }
     },
     "number": {
@@ -107,10 +143,10 @@
     },
     "switch": {
       "dryer_anti_crease_switch": {
-        "name": "Antirrugas"
+        "name": "Antivincos"
       },
       "dryer_best_ironing_switch": {
-        "name": "Engomagem fácil"
+        "name": "Engomar fácil"
       }
     }
   },

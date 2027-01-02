@@ -69,7 +69,18 @@
         "name": "Wash scheduled finish"
       },
       "tumble_total_cycles": {
-        "name": "Total des cycles de séchage"
+        "name": "Total des cycles",
+        "state_attributes": {
+          "low_energy_cycles": {
+            "name": "Cycles à faible impact énergétique"
+          },
+          "mid_energy_cycles": {
+            "name": "Cycles à impact énergétique moyen"
+          },
+          "high_energy_cycles": {
+            "name": "Cycles à fort impact énergétique"
+          }
+        }
       }
     },
     "select": {
@@ -84,6 +95,31 @@
       },
       "wash_soil_select": {
         "name": "Niveau de salissure"
+      },
+      "dryer_time_select": {
+        "name": "Séchage à temps",
+        "state": {
+          "off": "Désactivé",
+          "30": "30 minutes",
+          "45": "45 minutes",
+          "60": "60 minutes",
+          "70": "70 minutes",
+          "80": "80 minutes",
+          "90": "90 minutes",
+          "100": "100 minutes",
+          "110": "110 minutes",
+          "120": "120 minutes",
+          "130": "130 minutes",
+          "140": "140 minutes",
+          "150": "150 minutes",
+          "160": "160 minutes",
+          "170": "170 minutes",
+          "180": "180 minutes",
+          "190": "190 minutes",
+          "200": "200 minutes",
+          "210": "210 minutes",
+          "220": "220 minutes"
+        }
       }
     },
     "number": {
@@ -107,7 +143,7 @@
     },
     "switch": {
       "dryer_anti_crease_switch": {
-        "name": "Anti-froissage"
+        "name": "Anti-pli"
       },
       "dryer_best_ironing_switch": {
         "name": "Repassage facile"

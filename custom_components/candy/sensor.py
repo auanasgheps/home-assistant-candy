@@ -2217,6 +2217,8 @@ class CandyTumbleTotalCyclesSensor(CandyBaseSensor, RestoreSensor):
     _attr_has_entity_name = True
     _attr_translation_key = "tumble_total_cycles"
     _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:counter"
     _restored_cycles: int | None = None
     _restored_attrs: dict[str, int] | None = None
 
@@ -2249,10 +2251,6 @@ class CandyTumbleTotalCyclesSensor(CandyBaseSensor, RestoreSensor):
         return SUGGESTED_AREA_BATHROOM
 
     @property
-    def entity_category(self) -> EntityCategory:
-        return EntityCategory.DIAGNOSTIC
-
-    @property
     def unique_id(self) -> str:
         return UNIQUE_ID_TUMBLE_TOTAL_CYCLES.format(self.config_id)
 
@@ -2274,10 +2272,6 @@ class CandyTumbleTotalCyclesSensor(CandyBaseSensor, RestoreSensor):
         if self._restored_attrs is not None:
             return dict(self._restored_attrs)
         return {}
-
-    @property
-    def icon(self) -> str:
-        return "mdi:counter"
 
 
 class CandyOvenSensor(CandyBaseSensor):

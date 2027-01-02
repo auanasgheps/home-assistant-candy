@@ -623,3 +623,65 @@ async def test_smartpro_switches_omitted_when_catalog_lacks_options(
         )
         is None
     )
+
+
+def test_smartpro_translations_complete_across_all_locales() -> None:
+    """Verify Smart Pro entity names, state attributes, and timed options across all locales."""
+    base_dir = Path(__file__).parent.parent / "custom_components" / "candy"
+    strings = json.loads((base_dir / "strings.json").read_text(encoding="utf-8"))
+    en = json.loads((base_dir / "translations" / "en.json").read_text(encoding="utf-8"))
+    assert strings["entity"] == en["entity"]
+
+    expected_time_keys = {
+        "off",
+        "30",
+        "45",
+        "60",
+        "70",
+        "80",
+        "90",
+        "100",
+        "110",
+        "120",
+        "130",
+        "140",
+        "150",
+        "160",
+        "170",
+        "180",
+        "190",
+        "200",
+        "210",
+        "220",
+    }
+    expected_attrs = {
+        "low_energy_cycles",
+        "mid_energy_cycles",
+        "high_energy_cycles",
+    }
+
+    for lang in ("en", "it", "es", "fr", "pt", "ca", "ru", "ua"):
+        data = json.loads(
+            (base_dir / "translations" / f"{lang}.json").read_text(encoding="utf-8")
+        )
+        entity = data["entity"]
+
+        cycles = entity["sensor"]["tumble_total_cycles"]
+        assert cycles["name"]
+        assert set(cycles["state_attributes"]) == expected_attrs
+        for attr in expected_attrs:
+            assert cycles["state_attributes"][attr]["name"]
+
+        switches = entity["switch"]
+        assert switches["dryer_anti_crease_switch"]["name"]
+        assert switches["dryer_best_ironing_switch"]["name"]
+
+        time_select = entity["select"]["dryer_time_select"]
+        assert time_select["name"]
+        assert set(time_select["state"]) == expected_time_keys
+        if lang not in ("en", "fr"):
+            for k, label in time_select["state"].items():
+                if k != "off":
+                    assert "minutes" not in label, (
+                        f"Untranslated 'minutes' in {lang}.json for key {k}: {label}"
+                    )

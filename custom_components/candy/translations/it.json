@@ -347,7 +347,18 @@
         "name": "Lavasciuga"
       },
       "tumble_total_cycles": {
-        "name": "Cicli di asciugatura totali"
+        "name": "Cicli totali",
+        "state_attributes": {
+          "low_energy_cycles": {
+            "name": "Cicli a basso impatto energetico"
+          },
+          "mid_energy_cycles": {
+            "name": "Cicli a medio impatto energetico"
+          },
+          "high_energy_cycles": {
+            "name": "Cicli ad alto impatto energetico"
+          }
+        }
       }
     },
     "select": {
@@ -405,39 +416,39 @@
         }
       },
       "dryer_level_select": {
-        "name": "Dry level",
+        "name": "Livello asciugatura",
         "state": {
-          "iron_dry": "Iron dry",
-          "hang_dry": "Hang dry",
-          "store_dry": "Store dry",
-          "bone_dry": "Bone dry"
+          "iron_dry": "Pronto stiro",
+          "hang_dry": "Pronto stampella",
+          "store_dry": "Pronto armadio",
+          "bone_dry": "Extra asciutto"
         }
       },
       "dryer_program_select": {
-        "name": "Dryer program"
+        "name": "Programma"
       },
       "dryer_rapid_select": {
-        "name": "Rapid dry",
+        "name": "Asciugatura rapida",
         "state": {
           "off": "Off",
-          "30": "30 minutes",
-          "45": "45 minutes",
-          "59": "59 minutes"
+          "30": "30 minuti",
+          "45": "45 minuti",
+          "59": "59 minuti"
         }
       },
       "dryer_time_select": {
-        "name": "Timed drying",
+        "name": "Asciugatura a tempo",
         "state": {
           "off": "Off",
-          "30": "30 minutes",
-          "45": "45 minutes",
-          "60": "60 minutes",
-          "90": "90 minutes",
-          "120": "120 minutes",
+          "30": "30 minuti",
+          "45": "45 minuti",
+          "60": "60 minuti",
           "70": "70 minuti",
           "80": "80 minuti",
+          "90": "90 minuti",
           "100": "100 minuti",
           "110": "110 minuti",
+          "120": "120 minuti",
           "130": "130 minuti",
           "140": "140 minuti",
           "150": "150 minuti",
@@ -617,7 +628,7 @@
         "name": "Antipiega"
       },
       "dryer_best_ironing_switch": {
-        "name": "Stiro facile"
+        "name": "Super stiro facile"
       }
     },
     "binary_sensor": {

@@ -484,7 +484,18 @@
         "name": "Lower zone program"
       },
       "tumble_total_cycles": {
-        "name": "Total drying cycles"
+        "name": "Total cycles",
+        "state_attributes": {
+          "low_energy_cycles": {
+            "name": "Low energy impact cycles"
+          },
+          "mid_energy_cycles": {
+            "name": "Medium energy impact cycles"
+          },
+          "high_energy_cycles": {
+            "name": "High energy impact cycles"
+          }
+        }
       }
     },
     "light": {
@@ -550,12 +561,12 @@
           "30": "30 minutes",
           "45": "45 minutes",
           "60": "60 minutes",
-          "90": "90 minutes",
-          "120": "120 minutes",
           "70": "70 minutes",
           "80": "80 minutes",
+          "90": "90 minutes",
           "100": "100 minutes",
           "110": "110 minutes",
+          "120": "120 minutes",
           "130": "130 minutes",
           "140": "140 minutes",
           "150": "150 minutes",
@@ -674,7 +685,7 @@
         "name": "Anti-crease"
       },
       "dryer_best_ironing_switch": {
-        "name": "Best ironing"
+        "name": "Super easy iron"
       }
     },
     "button": {
