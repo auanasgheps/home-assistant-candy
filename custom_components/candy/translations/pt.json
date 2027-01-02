@@ -147,6 +147,9 @@
       },
       "dryer_best_ironing_switch": {
         "name": "Engomar fácil"
+      },
+      "dryer_extra_programs_switch": {
+        "name": "Programas especiais"
       }
     }
   },

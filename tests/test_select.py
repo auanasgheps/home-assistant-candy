@@ -688,6 +688,7 @@ async def test_tumble_dryer_select_entities_edge_branches(
         entry,
         mock_client,
         programs,
+        [],
         level_select,
         time_select,
         rapid_select,

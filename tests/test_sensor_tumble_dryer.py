@@ -345,6 +345,6 @@ def test_candy_tumble_program_sensor_none_data() -> None:
     config_entry = MagicMock()
     config_entry.entry_id = "test_entry"
     config_entry.data = {}
-    sensor = CandyTumbleProgramSensor(coordinator, config_entry, [])
+    sensor = CandyTumbleProgramSensor(coordinator, config_entry, [], [])
     assert sensor.native_value is None
     assert sensor.extra_state_attributes == {}

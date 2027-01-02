@@ -46,6 +46,7 @@ from .const import (
     UNIQUE_ID_DISHWASHER_THREE_IN_ONE_SWITCH,
     UNIQUE_ID_TUMBLE_ANTI_CREASE_SWITCH,
     UNIQUE_ID_TUMBLE_BEST_IRONING_SWITCH,
+    UNIQUE_ID_TUMBLE_EXTRA_SWITCH,
     UNIQUE_ID_TUMBLE_PROGRAM_SELECT,
     UNIQUE_ID_WASH_DETERGENT_AUTODOSE,
     UNIQUE_ID_WASH_EXTRA_DOSE_SWITCH,
@@ -62,6 +63,7 @@ from .helpers import (
     find_dishwasher_program,
     is_modern_dryer,
     remote_control_enabled,
+    resolved_modern_dryer_extra_programs,
     supports_autodose,
     wash_device_info,
 )
@@ -113,6 +115,13 @@ async def async_setup_entry(
             ]
             if dryer_programs:
                 td_switches: list[SwitchEntity] = []
+                extra_programs = resolved_modern_dryer_extra_programs(
+                    config_entry, dryer_programs
+                )
+                if extra_programs:
+                    td_switches.append(
+                        CandyDryerExtraProgramsSwitch(coordinator, config_entry)
+                    )
                 if any(p.supports_anticrease for p in dryer_programs):
                     td_switches.append(
                         CandyDryerAntiCreaseSwitch(
@@ -756,7 +765,7 @@ class _CandyDryerOptionSwitchBase(CoordinatorEntity, SwitchEntity):
                 lang = self.config_entry.data.get(
                     CONF_KEY_PROGRAM_LANGUAGE, self.hass.config.language
                 )
-                match = next(
+                return next(
                     (
                         p
                         for p in self._programs
@@ -764,8 +773,6 @@ class _CandyDryerOptionSwitchBase(CoordinatorEntity, SwitchEntity):
                     ),
                     None,
                 )
-                if match is not None:
-                    return match
         return self._programs[0] if self._programs else None
 
     @property
@@ -823,3 +830,47 @@ class CandyDryerBestIroningSwitch(_CandyDryerOptionSwitchBase):
     @property
     def unique_id(self) -> str:
         return UNIQUE_ID_TUMBLE_BEST_IRONING_SWITCH.format(self.config_id)
+
+
+class CandyDryerExtraProgramsSwitch(CoordinatorEntity, SwitchEntity):
+    """Toggle downloadable extra programs in the modern tumble dryer program select."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "dryer_extra_programs_switch"
+    _attr_icon = "mdi:folder-star"
+
+    def __init__(
+        self,
+        coordinator: DataUpdateCoordinator,
+        config_entry: ConfigEntry,
+    ) -> None:
+        super().__init__(coordinator)
+        self.config_entry = config_entry
+        self.config_id = config_entry.entry_id
+        self._is_on: bool = False
+
+    @property
+    def unique_id(self) -> str:
+        return UNIQUE_ID_TUMBLE_EXTRA_SWITCH.format(self.config_id)
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        return dryer_device_info(self.config_entry)
+
+    @property
+    def available(self) -> bool:
+        return super().available and remote_control_enabled(self.coordinator.data)
+
+    @property
+    def is_on(self) -> bool:
+        return self._is_on
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        self._is_on = True
+        self.async_write_ha_state()
+        self.coordinator.async_update_listeners()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        self._is_on = False
+        self.async_write_ha_state()
+        self.coordinator.async_update_listeners()

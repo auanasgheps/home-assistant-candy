@@ -15,14 +15,17 @@ from homeassistant.helpers.update_coordinator import (
 )
 
 from .client import (
+    TD_RECIPE_UI_EXTRA,
     TD_TIME_KEY_TO_MINUTES,
     CandyClient,
     DishwasherProgram,
     DownloadableProgram,
+    TumbleDryerDownloadableProgram,
     TumbleDryerProgram,
     WasherDryerDryTarget,
     WashingMachineStatus,
     WashingMachineWashProgram,
+    decode_dryer_recipe_id,
     load_downloadable_programs,
     parse_dish_programs,
     parse_dryer_programs,
@@ -60,6 +63,7 @@ from .const import (
     SOIL_LABELS,
     UNIQUE_ID_DISHWASHER_PROGRAM_SELECT,
     UNIQUE_ID_TUMBLE_DRY_LEVEL_SELECT,
+    UNIQUE_ID_TUMBLE_EXTRA_SWITCH,
     UNIQUE_ID_TUMBLE_PROGRAM_SELECT,
     UNIQUE_ID_TUMBLE_RAPID_SELECT,
     UNIQUE_ID_TUMBLE_TIME_SELECT,
@@ -85,6 +89,7 @@ from .helpers import (
     is_modern_dryer,
     is_washer_dryer,
     remote_control_enabled,
+    resolved_modern_dryer_extra_programs,
     supports_autodose,
     wash_device_info,
 )
@@ -125,6 +130,9 @@ async def async_setup_entry(
         if is_modern_dryer(interface_type):
             # Confirmed via DryerProgram.createApplianceProgram (classes2.dex:752)
             dryer_programs = [p for p in dryer_programs if p.selector_position != 15]
+        extra_programs = resolved_modern_dryer_extra_programs(
+            config_entry, dryer_programs
+        )
         if not dryer_programs:
             return
 
@@ -142,6 +150,7 @@ async def async_setup_entry(
             config_entry,
             dryer_client,
             dryer_programs,
+            extra_programs,
             level_select,
             time_select,
             rapid_select,
@@ -1022,12 +1031,10 @@ class CandyDryerLevelSelect(CoordinatorEntity, SelectEntity):
         self.config_id = config_entry.entry_id
         self._client = client
         self._programs = programs
-        self._selected_program: TumbleDryerProgram = programs[0]
+        self._selected_program: TumbleDryerProgram | None = programs[0]
         self._current_option: str | None = (
-            DRY_LEVEL_FROM_VALUE.get(
-                self._selected_program.default_drying_level, DRY_LEVEL_HANG
-            )
-            if self._selected_program.set_dry_level
+            DRY_LEVEL_FROM_VALUE.get(programs[0].default_drying_level, DRY_LEVEL_HANG)
+            if programs[0].set_dry_level
             else None
         )
 
@@ -1059,7 +1066,7 @@ class CandyDryerLevelSelect(CoordinatorEntity, SelectEntity):
 
     @property
     def options(self) -> list[str]:
-        if self._selected_program.set_dry_level:
+        if self._selected_program is not None and self._selected_program.set_dry_level:
             return DRY_LEVEL_OPTIONS
         return []
 
@@ -1073,9 +1080,12 @@ class CandyDryerLevelSelect(CoordinatorEntity, SelectEntity):
     @property
     def selected_level(self) -> int:
         opt = self.current_option
-        return DRY_LEVEL_TO_VALUE.get(
-            opt or "", self._selected_program.default_drying_level
+        default_lvl = (
+            self._selected_program.default_drying_level
+            if self._selected_program is not None
+            else 0
         )
+        return DRY_LEVEL_TO_VALUE.get(opt or "", default_lvl)
 
     async def async_select_option(self, option: str) -> None:
         if option not in self.options:
@@ -1094,6 +1104,12 @@ class CandyDryerLevelSelect(CoordinatorEntity, SelectEntity):
                 self._current_option = default_lvl
             else:
                 self._current_option = opts[0]
+        self.async_write_ha_state()
+
+    def update_for_extra_program(self) -> None:
+        """Disable dry level selection for fixed downloadable extra programs."""
+        self._selected_program = None
+        self._current_option = None
         self.async_write_ha_state()
 
 
@@ -1119,12 +1135,12 @@ class CandyDryerTimeSelect(CoordinatorEntity, SelectEntity):
         self._is_modern = is_modern_dryer(
             config_entry.data.get(CONF_KEY_INTERFACE_TYPE, "")
         )
-        self._selected_program: TumbleDryerProgram = programs[0]
-        opts = self._time_options_for_program(self._selected_program)
-        if not self._selected_program.set_time_level:
+        self._selected_program: TumbleDryerProgram | None = programs[0]
+        opts = self._time_options_for_program(programs[0])
+        if not programs[0].set_time_level:
             self._current_option: str | None = None
-        elif not self._selected_program.set_dry_level:
-            default_t = self._default_time_option(self._selected_program)
+        elif not programs[0].set_dry_level:
+            default_t = self._default_time_option(programs[0])
             self._current_option = (
                 default_t
                 if default_t in opts and default_t != "off"
@@ -1189,11 +1205,14 @@ class CandyDryerTimeSelect(CoordinatorEntity, SelectEntity):
         return (
             super().available
             and self._machine_is_idle()
+            and self._selected_program is not None
             and self._selected_program.set_time_level
         )
 
     @property
     def options(self) -> list[str]:
+        if self._selected_program is None:
+            return []
         return self._time_options_for_program(self._selected_program)
 
     @property
@@ -1233,6 +1252,12 @@ class CandyDryerTimeSelect(CoordinatorEntity, SelectEntity):
             self._current_option = "off"
         self.async_write_ha_state()
 
+    def update_for_extra_program(self) -> None:
+        """Disable timed drying selection for fixed downloadable extra programs."""
+        self._selected_program = None
+        self._current_option = None
+        self.async_write_ha_state()
+
 
 class CandyDryerRapidSelect(CoordinatorEntity, SelectEntity):
     _attr_has_entity_name = True
@@ -1253,10 +1278,8 @@ class CandyDryerRapidSelect(CoordinatorEntity, SelectEntity):
         self.config_id = config_entry.entry_id
         self._client = client
         self._programs = programs
-        self._selected_program: TumbleDryerProgram = programs[0]
-        self._current_option: str | None = (
-            "off" if self._selected_program.set_rapido else None
-        )
+        self._selected_program: TumbleDryerProgram | None = programs[0]
+        self._current_option: str | None = "off" if programs[0].set_rapido else None
 
     def _machine_is_idle(self) -> bool:
         status = self.coordinator.data
@@ -1285,12 +1308,13 @@ class CandyDryerRapidSelect(CoordinatorEntity, SelectEntity):
         return (
             super().available
             and self._machine_is_idle()
+            and self._selected_program is not None
             and self._selected_program.set_rapido
         )
 
     @property
     def options(self) -> list[str]:
-        if not self._selected_program.set_rapido:
+        if self._selected_program is None or not self._selected_program.set_rapido:
             return []
         return self._RAPID_OPTIONS
 
@@ -1322,6 +1346,12 @@ class CandyDryerRapidSelect(CoordinatorEntity, SelectEntity):
             self._current_option = "off"
         self.async_write_ha_state()
 
+    def update_for_extra_program(self) -> None:
+        """Disable rapid drying selection for fixed downloadable extra programs."""
+        self._selected_program = None
+        self._current_option = None
+        self.async_write_ha_state()
+
 
 class CandyDryerProgramSelect(CoordinatorEntity, SelectEntity):
     _attr_has_entity_name = True
@@ -1334,6 +1364,7 @@ class CandyDryerProgramSelect(CoordinatorEntity, SelectEntity):
         config_entry: ConfigEntry,
         client: CandyClient,
         programs: list[TumbleDryerProgram],
+        extra_programs: list[TumbleDryerDownloadableProgram],
         level_select: CandyDryerLevelSelect,
         time_select: CandyDryerTimeSelect,
         rapid_select: CandyDryerRapidSelect,
@@ -1343,11 +1374,24 @@ class CandyDryerProgramSelect(CoordinatorEntity, SelectEntity):
         self.config_id = config_entry.entry_id
         self._client = client
         self._programs = programs
+        self._extra_programs = extra_programs
         self._level_select = level_select
         self._time_select = time_select
         self._rapid_select = rapid_select
         lang = config_entry.data.get(CONF_KEY_PROGRAM_LANGUAGE, "en")
         self._current_option: str = programs[0].localized_name(lang)
+
+    def _extra_enabled(self) -> bool:
+        if not self._extra_programs:
+            return False
+        registry = er.async_get(self.hass)
+        switch_id = registry.async_get_entity_id(
+            "switch", DOMAIN, UNIQUE_ID_TUMBLE_EXTRA_SWITCH.format(self.config_id)
+        )
+        if switch_id is None:
+            return False
+        state = self.hass.states.get(switch_id)
+        return state is not None and state.state == "on"
 
     def _machine_is_idle(self) -> bool:
         status = self.coordinator.data
@@ -1380,15 +1424,31 @@ class CandyDryerProgramSelect(CoordinatorEntity, SelectEntity):
         lang = self.config_entry.data.get(
             CONF_KEY_PROGRAM_LANGUAGE, self.hass.config.language
         )
-        return list(dict.fromkeys(p.localized_name(lang) for p in self._programs))
+        standard = list(dict.fromkeys(p.localized_name(lang) for p in self._programs))
+        if not self._extra_enabled():
+            return standard
+        extra = sorted(e.category_prefixed(lang) for e in self._extra_programs)
+        return standard + extra
 
     @property
     def current_option(self) -> str:
         lang = self.config_entry.data.get(
             CONF_KEY_PROGRAM_LANGUAGE, self.hass.config.language
         )
+        opts = self.options
         if not self._machine_is_idle():
             status = cast(TumbleDryerStatus, self.coordinator.data)
+            if self._extra_programs and status.recipe_id:
+                decoded = decode_dryer_recipe_id(status.recipe_id)
+                if decoded is not None and decoded[0] == TD_RECIPE_UI_EXTRA:
+                    extra_match = next(
+                        (e for e in self._extra_programs if e.program_id == decoded[1]),
+                        None,
+                    )
+                    if extra_match is not None:
+                        prefixed = extra_match.category_prefixed(lang)
+                        if prefixed in opts:
+                            return prefixed
             match = next(
                 (p for p in self._programs if p.selector_position == status.program),
                 None,
@@ -1396,9 +1456,9 @@ class CandyDryerProgramSelect(CoordinatorEntity, SelectEntity):
             if match is not None:
                 return match.localized_name(lang)
 
-        if self._current_option in self.options:
+        if self._current_option in opts:
             return self._current_option
-        return self.options[0] if self.options else ""
+        return opts[0] if opts else ""
 
     @property
     def selected_program(self) -> TumbleDryerProgram:
@@ -1412,6 +1472,16 @@ class CandyDryerProgramSelect(CoordinatorEntity, SelectEntity):
         )
         return match if match is not None else self._programs[0]
 
+    def _handle_coordinator_update(self) -> None:
+        opts = self.options
+        if opts and self._current_option not in opts:
+            self._current_option = opts[0]
+            if self._programs:
+                self._level_select.update_for_program(self._programs[0])
+                self._time_select.update_for_program(self._programs[0])
+                self._rapid_select.update_for_program(self._programs[0])
+        super()._handle_coordinator_update()
+
     async def async_select_option(self, option: str) -> None:
         if option not in self.options:
             raise ValueError(f"Invalid dryer program: {option}")
@@ -1419,6 +1489,16 @@ class CandyDryerProgramSelect(CoordinatorEntity, SelectEntity):
         lang = self.config_entry.data.get(
             CONF_KEY_PROGRAM_LANGUAGE, self.hass.config.language
         )
+        extra_match = next(
+            (e for e in self._extra_programs if e.category_prefixed(lang) == option),
+            None,
+        )
+        if extra_match is not None:
+            self._level_select.update_for_extra_program()
+            self._time_select.update_for_extra_program()
+            self._rapid_select.update_for_extra_program()
+            self.async_write_ha_state()
+            return
         match = next(
             (p for p in self._programs if p.localized_name(lang) == option),
             None,

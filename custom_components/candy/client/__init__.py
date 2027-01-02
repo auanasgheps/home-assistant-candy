@@ -33,6 +33,7 @@ from .dryer_commands import (
     DualTechDryerCommandBuilder as DualTechDryerCommandBuilder,
     ModernDryerCommandBuilder as ModernDryerCommandBuilder,
     compute_dryer_opt_mask as compute_dryer_opt_mask,
+    decode_dryer_recipe_id as decode_dryer_recipe_id,
     dryer_supports_half_hour_delay as dryer_supports_half_hour_delay,
     encode_dryer_recipe_id as encode_dryer_recipe_id,
     get_dryer_command_builder as get_dryer_command_builder,
@@ -47,6 +48,7 @@ from .model import (
     DishwasherStatus,
     DownloadableProgram as DownloadableProgram,
     OvenStatus,
+    TumbleDryerDownloadableProgram as TumbleDryerDownloadableProgram,
     TumbleDryerProgram as TumbleDryerProgram,
     TumbleDryerStatistics as TumbleDryerStatistics,
     TumbleDryerStatus,
@@ -56,6 +58,7 @@ from .model import (
     WashingMachineWashProgram as WashingMachineWashProgram,
     WineCoolerStatus,
     load_downloadable_programs as load_downloadable_programs,
+    resolve_dryer_downloadable_programs as resolve_dryer_downloadable_programs,
 )
 
 _LOGGER = logging.getLogger(__name__)

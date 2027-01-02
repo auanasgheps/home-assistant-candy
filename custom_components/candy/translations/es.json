@@ -147,6 +147,9 @@
       },
       "dryer_best_ironing_switch": {
         "name": "Planchado óptimo"
+      },
+      "dryer_extra_programs_switch": {
+        "name": "Programas especiales"
       }
     }
   },

@@ -6,6 +6,7 @@ catalog (31101741_CSO_H7A3TE-S.json), and decompiled APK bytecode (com.candy.tdl
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 import json
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -23,9 +24,16 @@ from custom_components.candy.client.cloud import (
     CloudApplianceData,
     fetch_appliance_data,
 )
+from custom_components.candy.client.dryer_commands import (
+    TD_RECIPE_UI_EXTRA,
+    decode_dryer_recipe_id,
+    encode_dryer_recipe_id,
+)
 from custom_components.candy.client.model import TumbleDryerStatus
 from custom_components.candy.config_flow import apply_cloud_appliance_data
 from custom_components.candy.const import (
+    CONF_KEY_BRAND,
+    CONF_KEY_DOWNLOADABLE_PROGRAMS,
     CONF_KEY_INTERFACE_TYPE,
     CONF_KEY_IS_TUMBLE_DRYER,
     CONF_KEY_MODE,
@@ -38,8 +46,10 @@ from custom_components.candy.const import (
     UNIQUE_ID_TUMBLE_BEST_IRONING_SWITCH,
     UNIQUE_ID_TUMBLE_DELAY_NUMBER,
     UNIQUE_ID_TUMBLE_DRY_LEVEL_SELECT,
+    UNIQUE_ID_TUMBLE_EXTRA_SWITCH,
     UNIQUE_ID_TUMBLE_PROGRAM,
     UNIQUE_ID_TUMBLE_PROGRAM_SELECT,
+    UNIQUE_ID_TUMBLE_RAPID_SELECT,
     UNIQUE_ID_TUMBLE_START_BUTTON,
     UNIQUE_ID_TUMBLE_STOP_BUTTON,
     UNIQUE_ID_TUMBLE_TIME_SELECT,
@@ -675,6 +685,7 @@ def test_smartpro_translations_complete_across_all_locales() -> None:
         switches = entity["switch"]
         assert switches["dryer_anti_crease_switch"]["name"]
         assert switches["dryer_best_ironing_switch"]["name"]
+        assert switches["dryer_extra_programs_switch"]["name"]
 
         time_select = entity["select"]["dryer_time_select"]
         assert time_select["name"]
@@ -685,3 +696,259 @@ def test_smartpro_translations_complete_across_all_locales() -> None:
                     assert "minutes" not in label, (
                         f"Untranslated 'minutes' in {lang}.json for key {k}: {label}"
                     )
+
+
+_SAMPLE_TD_DOWNLOADABLE = [
+    {
+        "id": 32,
+        "brand": "candy",
+        "name": "DUAL_TD_PROGRAM_DOWNLOAD_DRY_BATHROBE",
+        "area": "DUAL_TD_PROGRAMS_DOWNLOAD_MENU_HOME_CARE",
+        "command_parameters": {"parent": "22"},
+    },
+    {
+        "id": 31,
+        "brand": "candy",
+        "name": "DUAL_TD_PROGRAM_DOWNLOAD_DRY_CUDDLY_TOYS",
+        "area": "DUAL_TD_PROGRAMS_DOWNLOAD_MENU_SPECIAL_CARE",
+        "command_parameters": {"parent": "25"},
+    },
+    {
+        "id": 47,
+        "brand": "candy",
+        "name": "DUAL_TD_PROGRAM_DOWNLOAD_DRY_BACKPACKS",
+        "area": "DUAL_TD_PROGRAMS_DOWNLOAD_MENU_HOME_CARE",
+        "command_parameters": {"parent": "33"},
+    },
+    {
+        "id": 49,
+        "brand": "candy",
+        "name": "DUAL_TD_PROGRAM_DOWNLOAD_DRY_AIR_REFRESH",
+        "area": "DUAL_TD_PROGRAMS_DOWNLOAD_MENU_SPECIAL_CARE",
+        "command_parameters": {"parent": "35"},
+    },
+    {
+        "id": 48,
+        "brand": "candy",
+        "name": "DUAL_TD_PROGRAM_DOWNLOAD_DRY_RAPID_60_MIN_DELICATES",
+        "area": "DUAL_TD_PROGRAMS_DOWNLOAD_MENU_SPECIAL_CARE",
+        "command_parameters": {"parent": "34"},
+    },
+    {
+        "id": 4,
+        "brand": "hoover",
+        "name": "DUAL_TD_PROGRAM_DOWNLOAD_DRY_BATHROBE",
+        "area": "DUAL_TD_PROGRAMS_DOWNLOAD_MENU_HOME_CARE",
+        "command_parameters": {"parent": "22"},
+    },
+]
+
+
+async def test_smartpro_downloadable_extra_programs_e2e(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """Verify Special programs switch, select gating, start commands, and telemetry decoding."""
+    catalog = _load_cso_catalog()
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_IP_ADDRESS: TEST_IP,
+            CONF_PASSWORD: "",
+            CONF_KEY_USE_ENCRYPTION: False,
+            CONF_KEY_MODE: MODE_FULL_CONTROL,
+            CONF_KEY_IS_TUMBLE_DRYER: True,
+            CONF_KEY_INTERFACE_TYPE: "TD_SMARTPRO_5D_HP_DOOR",
+            CONF_KEY_BRAND: "candy",
+            CONF_KEY_PROGRAM_LANGUAGE: "en",
+            CONF_KEY_PROGRAMS: catalog["programs"],
+            CONF_KEY_DOWNLOADABLE_PROGRAMS: _SAMPLE_TD_DOWNLOADABLE,
+        },
+        entry_id="test_smartpro_extra_e2e",
+    )
+    aioclient_mock.get(
+        f"http://{TEST_IP}/http-read.json?encrypted=0",
+        text=json.dumps(_CSO_STATUS_IDLE),
+    )
+    aioclient_mock.get(
+        f"http://{TEST_IP}/http-getStatistics.json?encrypted=0",
+        text=json.dumps(_CSO_STATISTICS),
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    extra_sw = _get_entity_id(hass, entry, "switch", UNIQUE_ID_TUMBLE_EXTRA_SWITCH)
+    prog_eid = _get_entity_id(hass, entry, "select", UNIQUE_ID_TUMBLE_PROGRAM_SELECT)
+    level_eid = _get_entity_id(hass, entry, "select", UNIQUE_ID_TUMBLE_DRY_LEVEL_SELECT)
+    time_eid = _get_entity_id(hass, entry, "select", UNIQUE_ID_TUMBLE_TIME_SELECT)
+    rapid_eid = _get_entity_id(hass, entry, "select", UNIQUE_ID_TUMBLE_RAPID_SELECT)
+    ac_eid = _get_entity_id(hass, entry, "switch", UNIQUE_ID_TUMBLE_ANTI_CREASE_SWITCH)
+    bi_eid = _get_entity_id(hass, entry, "switch", UNIQUE_ID_TUMBLE_BEST_IRONING_SWITCH)
+    delay_eid = _get_entity_id(hass, entry, "number", UNIQUE_ID_TUMBLE_DELAY_NUMBER)
+    start_eid = _get_entity_id(hass, entry, "button", UNIQUE_ID_TUMBLE_START_BUTTON)
+    prog_sensor = _get_entity_id(hass, entry, "sensor", UNIQUE_ID_TUMBLE_PROGRAM)
+
+    # 1. Switch starts OFF: only standard programs listed
+    assert hass.states.get(extra_sw).state == "off"
+    std_opts = hass.states.get(prog_eid).attributes["options"]
+    assert "Home Care - Bathrobe" not in std_opts
+    assert hass.states.get(ac_eid).state == "off"  # available on Whites
+
+    # 2. Turn switch ON: 4 Candy extra programs appended in sorted "Category - Program" order
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": extra_sw}, blocking=True
+    )
+    await hass.async_block_till_done()
+    all_opts = hass.states.get(prog_eid).attributes["options"]
+    extra_tail = all_opts[len(std_opts) :]
+    assert extra_tail == [
+        "Home Care - Backpacks",
+        "Home Care - Bathrobe",
+        "Special Care - Air Refresh",
+        "Special Care - Cuddly Toys",
+    ]
+
+    # 3. Selecting an extra program disables dry level, time, rapid, anti-crease, and best ironing
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": ac_eid}, blocking=True
+    )
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": prog_eid, "option": "Home Care - Bathrobe"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(level_eid).state == "unavailable"
+    assert hass.states.get(time_eid).state == "unavailable"
+    assert hass.states.get(rapid_eid).state == "unavailable"
+    assert hass.states.get(ac_eid).state == "unavailable"
+    assert hass.states.get(bi_eid).state == "unavailable"
+
+    # 4. Dispatch commands for dry-level, fixed, timed+delay, and rapid extra programs
+    sent_commands: list[str] = []
+
+    async def _capture_send(query: str) -> None:
+        sent_commands.append(query)
+
+    with (
+        patch(
+            "custom_components.candy.client.CandyClient.send_command",
+            new=AsyncMock(side_effect=_capture_send),
+        ),
+        patch("custom_components.candy.button.asyncio.sleep", new=AsyncMock()),
+    ):
+        # Bathrobe (id 32, parent 22 -> WHITES pos 1 -> 22a DryLev=4, mask1=20 -> OptMsk=1)
+        await hass.services.async_call(
+            "button", "press", {"entity_id": start_eid}, blocking=True
+        )
+        qs = parse_qs(sent_commands[-1])
+        assert qs["Write"] == ["1"]
+        assert qs["PrNm"] == ["1"]
+        assert qs["DryLev"] == ["4"]
+        assert qs["OptMsk"] == ["1"]
+        assert qs["PrStr"] == ["Bathrobe"]
+        assert qs["StSt"] == ["1"]
+        assert decode_dryer_recipe_id(qs["RecipeId"][0]) == (TD_RECIPE_UI_EXTRA, 32)
+        assert "Time" not in qs and "Rapido" not in qs
+
+        # Cuddly Toys (id 31, parent 25 -> WOOLMARK pos 8 -> fixed/no-param, mask1=0 -> OptMsk=0)
+        await hass.services.async_call(
+            "select",
+            "select_option",
+            {"entity_id": prog_eid, "option": "Special Care - Cuddly Toys"},
+            blocking=True,
+        )
+        await hass.services.async_call(
+            "button", "press", {"entity_id": start_eid}, blocking=True
+        )
+        qs = parse_qs(sent_commands[-1])
+        assert qs["PrNm"] == ["8"]
+        assert qs["OptMsk"] == ["0"]
+        assert qs["PrStr"] == ["Cuddly Toys"]
+        assert qs["StSt"] == ["1"]
+        assert "DryLev" not in qs and "Time" not in qs and "Rapido" not in qs
+        assert decode_dryer_recipe_id(qs["RecipeId"][0]) == (TD_RECIPE_UI_EXTRA, 31)
+
+        # Backpacks (id 47, parent 33 -> SYNTHETICS pos 6 -> Time=7, delay 30 min)
+        await hass.services.async_call(
+            "select",
+            "select_option",
+            {"entity_id": prog_eid, "option": "Home Care - Backpacks"},
+            blocking=True,
+        )
+        await hass.services.async_call(
+            "number", "set_value", {"entity_id": delay_eid, "value": 30}, blocking=True
+        )
+        await hass.services.async_call(
+            "button", "press", {"entity_id": start_eid}, blocking=True
+        )
+        qs = parse_qs(sent_commands[-1])
+        assert qs["PrNm"] == ["6"]
+        assert qs["Time"] == ["7"]
+        assert qs["OptMsk"] == ["1"]
+        assert qs["StSt"] == ["1"]
+        assert qs["DelMd"] == ["1"]
+        assert qs["DelVl"] == ["30"]
+        assert decode_dryer_recipe_id(qs["RecipeId"][0]) == (TD_RECIPE_UI_EXTRA, 47)
+
+        # Air Refresh (id 49, parent 35 -> SAVING_30_MIN pos 11 -> Rapido=1, no delay)
+        await hass.services.async_call(
+            "number", "set_value", {"entity_id": delay_eid, "value": 0}, blocking=True
+        )
+        await hass.services.async_call(
+            "select",
+            "select_option",
+            {"entity_id": prog_eid, "option": "Special Care - Air Refresh"},
+            blocking=True,
+        )
+        await hass.services.async_call(
+            "button", "press", {"entity_id": start_eid}, blocking=True
+        )
+        qs = parse_qs(sent_commands[-1])
+        assert qs["PrNm"] == ["11"]
+        assert qs["Rapido"] == ["1"]
+        assert qs["OptMsk"] == ["0"]
+        assert qs["StSt"] == ["1"]
+        assert "DelMd" not in qs
+        assert decode_dryer_recipe_id(qs["RecipeId"][0]) == (TD_RECIPE_UI_EXTRA, 49)
+
+    # 5. Turning Special programs switch OFF resets select and re-enables secondary controls
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": extra_sw}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(prog_eid).state == "Whites"
+    assert hass.states.get(level_eid).state != "unavailable"
+    assert hass.states.get(ac_eid).state == "off"
+
+    # 6. Running telemetry with extra RecipeId decodes in program sensor even when switch is OFF
+    bathrobe_rid = encode_dryer_recipe_id(
+        TD_RECIPE_UI_EXTRA, 32, datetime(2025, 6, 15, 10, 0, tzinfo=UTC)
+    )
+    running = json.loads(json.dumps(_CSO_STATUS_IDLE))
+    running["statusTD"]["StatoTD"] = "2"
+    running["statusTD"]["Pr"] = "1"
+    running["statusTD"]["RecipeId"] = bathrobe_rid
+    coordinator = hass.data[DOMAIN][entry.entry_id][DATA_KEY_COORDINATOR]
+    coordinator.async_set_updated_data(TumbleDryerStatus.from_json(running["statusTD"]))
+    await hass.async_block_till_done()
+
+    sensor_state = hass.states.get(prog_sensor)
+    assert sensor_state.attributes["program_name"] == "Bathrobe"
+    assert sensor_state.attributes.get("description")
+    # Program select stays unavailable while running, and reports extra name when switch is ON
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": extra_sw}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(prog_eid).state == "unavailable"
+
+    # 7. Special programs switch becomes unavailable when remote control is off
+    local_mode = json.loads(json.dumps(_CSO_STATUS_IDLE))
+    local_mode["statusTD"]["StatoWiFi"] = "0"
+    coordinator.async_set_updated_data(
+        TumbleDryerStatus.from_json(local_mode["statusTD"])
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(extra_sw).state == "unavailable"

@@ -147,6 +147,9 @@
       },
       "dryer_best_ironing_switch": {
         "name": "Super planxat fàcil"
+      },
+      "dryer_extra_programs_switch": {
+        "name": "Programes especials"
       }
     }
   },

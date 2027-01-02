@@ -629,6 +629,9 @@
       },
       "dryer_best_ironing_switch": {
         "name": "Super stiro facile"
+      },
+      "dryer_extra_programs_switch": {
+        "name": "Programmi speciali"
       }
     },
     "binary_sensor": {

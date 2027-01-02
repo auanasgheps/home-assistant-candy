@@ -9,7 +9,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.entity import DeviceInfo
 
-from .client import is_legacy_dishwasher, is_modern_dishwasher, parse_wash_programs
+from .client import (
+    is_legacy_dishwasher,
+    is_modern_dishwasher,
+    parse_wash_programs,
+    resolve_dryer_downloadable_programs,
+)
 from .client.dryer_commands import (
     is_dualtech_dryer_interface,
     is_modern_dryer_interface,
@@ -20,6 +25,8 @@ from .client.model import (
     DishwasherProgram,
     DishwasherStatistics,
     DishwasherStatus,
+    TumbleDryerDownloadableProgram,
+    TumbleDryerProgram,
     TumbleDryerStatistics,
     TumbleDryerStatus,
     WashingMachineStatistics,
@@ -30,6 +37,8 @@ from .const import (
     CONF_KEY_APPLIANCE_TYPE,
     CONF_KEY_BRAND,
     CONF_KEY_DEVICE_MODEL,
+    CONF_KEY_DOWNLOADABLE_PROGRAMS,
+    CONF_KEY_INTERFACE_TYPE,
     CONF_KEY_IS_WASHER_DRYER,
     CONF_KEY_MAC_ADDRESS,
     CONF_KEY_MODE,
@@ -101,6 +110,21 @@ def is_modern_dryer(interface_type: str | None) -> bool:
 def is_supported_dryer(interface_type: str | None) -> bool:
     """Return True if the interface_type is a supported Full Control tumble dryer."""
     return is_supported_dryer_interface(interface_type)
+
+
+def resolved_modern_dryer_extra_programs(
+    config_entry: ConfigEntry,
+    dryer_programs: list[TumbleDryerProgram],
+) -> list[TumbleDryerDownloadableProgram]:
+    """Resolve downloadable extra programs for modern tdlibrary tumble dryers."""
+    interface_type = config_entry.data.get(CONF_KEY_INTERFACE_TYPE, "")
+    if not is_modern_dryer(interface_type):
+        return []
+    return resolve_dryer_downloadable_programs(
+        config_entry.data.get(CONF_KEY_DOWNLOADABLE_PROGRAMS) or [],
+        dryer_programs,
+        config_entry.data.get(CONF_KEY_BRAND) or "candy",
+    )
 
 
 def is_dishwasher_digit_or_smooth_interface(interface_type: str | None) -> bool:

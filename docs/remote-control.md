@@ -95,6 +95,7 @@ Washer-dryers combine standard washing controls with dedicated drying management
 ### Tumble Dryers
 
 - **Drying Programs:** Select from your dryer's full range of localized cycles.
+- **Special Programs (Smart Pro):** Enable the **Special programs** switch to append downloadable cloud cycles in `Category - Program` format (e.g. *Home Care - Bathrobe*, *Special Care - Baby*) to the program selector. Because special cycles use fixed factory parameters, dry level, timed/rapid dry, and option switches are automatically disabled while one is selected.
 - **Target Dry Level vs. Timed Drying:** Choose between sensor-based dryness targets (*Iron Dry*, *Hang Dry*, *Store Dry*, *Bone Dry*) or set a fixed timed drying duration (30–120 minutes on DualTech models; 70–220 minutes per program on Smart Pro models).
 - **Program Options (Smart Pro):** Toggle **Anti-crease** and **Super easy iron** switches on supported programs before starting a cycle.
 - **Rapid Dry Option:** On programs that support rapid cycles (e.g. Whites, Mix & Dry, Synthetics), quickly select a rapid dry duration (30, 45, or 59 minutes).

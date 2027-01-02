@@ -950,7 +950,7 @@ async def test_dryer_start_button_unknown_program_raises(
     # When no programs available, pressing raises ValueError
     coordinator = hass.data[DOMAIN][entry.entry_id]["coordinator"]
     client = hass.data[DOMAIN][entry.entry_id]["client"]
-    btn = CandyDryerStartButton(coordinator, entry, client, [])
+    btn = CandyDryerStartButton(coordinator, entry, client, [], [])
     btn.hass = hass
     with pytest.raises(
         ValueError,

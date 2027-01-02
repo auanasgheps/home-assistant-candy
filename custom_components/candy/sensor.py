@@ -31,10 +31,13 @@ from homeassistant.helpers.update_coordinator import (
 from homeassistant.util import dt as dt_util
 
 from .client import (
+    TD_RECIPE_UI_EXTRA,
     DownloadableProgram,
+    TumbleDryerDownloadableProgram,
     TumbleDryerProgram,
     WashingMachineStatus,
     WashingMachineWashProgram,
+    decode_dryer_recipe_id,
     is_legacy_dishwasher,
     is_modern_dishwasher,
     load_downloadable_programs,
@@ -182,6 +185,7 @@ from .helpers import (
     is_washer_dryer,
     resolve_dishwasher_program_description,
     resolve_dishwasher_program_name,
+    resolved_modern_dryer_extra_programs,
     supports_autodose,
     wash_device_name,
 )
@@ -298,9 +302,14 @@ async def async_setup_entry(
     elif isinstance(coordinator.data, TumbleDryerStatus):
         raw_programs = config_entry.data.get(CONF_KEY_PROGRAMS, [])
         dryer_programs = parse_dryer_programs(raw_programs)
+        extra_programs = resolved_modern_dryer_extra_programs(
+            config_entry, dryer_programs
+        )
         td_entities: list[CandyBaseSensor] = [
             CandyTumbleDryerSensor(coordinator, config_entry),
-            CandyTumbleProgramSensor(coordinator, config_entry, dryer_programs),
+            CandyTumbleProgramSensor(
+                coordinator, config_entry, dryer_programs, extra_programs
+            ),
             CandyTumbleStatusSensor(coordinator, config_entry),
             CandyTumbleRemainingTimeSensor(coordinator, config_entry),
             CandyTumbleDryLevelSensor(coordinator, config_entry),
@@ -1976,9 +1985,11 @@ class CandyTumbleProgramSensor(CandyBaseSensor):
         coordinator: DataUpdateCoordinator,
         config_entry: ConfigEntry,
         programs: list[TumbleDryerProgram],
+        extra_programs: list[TumbleDryerDownloadableProgram],
     ) -> None:
         super().__init__(coordinator, config_entry)
         self._programs = programs
+        self._extra_programs = extra_programs
 
     def device_name(self) -> str:
         return DEVICE_NAME_TUMBLE_DRYER
@@ -2003,16 +2014,32 @@ class CandyTumbleProgramSensor(CandyBaseSensor):
             return {}
         status = cast(TumbleDryerStatus, self.coordinator.data)
         attributes: dict[str, Any] = {}
+        lang = self.config_entry.data.get(
+            CONF_KEY_PROGRAM_LANGUAGE, self.hass.config.language
+        )
+        if self._extra_programs and status.recipe_id:
+            decoded = decode_dryer_recipe_id(status.recipe_id)
+            if decoded is not None and decoded[0] == TD_RECIPE_UI_EXTRA:
+                extra_match = next(
+                    (e for e in self._extra_programs if e.program_id == decoded[1]),
+                    None,
+                )
+                if extra_match is not None:
+                    attributes["program_name"] = extra_match.localized_name(lang)
+                    desc = extra_match.localized_description(lang)
+                    if desc:
+                        attributes["description"] = desc
+                    return attributes
         if self._programs:
-            lang = self.config_entry.data.get(
-                CONF_KEY_PROGRAM_LANGUAGE, self.hass.config.language
-            )
             match = next(
                 (p for p in self._programs if p.selector_position == status.program),
                 None,
             )
             if match is not None:
                 attributes["program_name"] = match.localized_name(lang)
+                desc = match.localized_description(lang)
+                if desc:
+                    attributes["description"] = desc
         return attributes
 
     @property

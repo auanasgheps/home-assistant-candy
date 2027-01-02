@@ -69,6 +69,30 @@ def encode_dryer_recipe_id(
     return "".join(reversed(digits))
 
 
+def decode_dryer_recipe_id(recipe_id: str | None) -> tuple[int, int] | None:
+    """Decode a tdlibrary Base62 RecipeId into (ui_type, position_or_id).
+
+    Confirmed via com.candy.tdlibrary.realm.RecipeIdEncodings.dryerProgramFromRecipeId
+    (classes2.dex:121-138). Returns None if recipe_id is empty, '0', 'NULL', or
+    does not decode to a 10-digit tdlibrary payload.
+    """
+    if not recipe_id or recipe_id in ("0", "NULL"):
+        return None
+    dec = 0
+    for ch in recipe_id:
+        idx = _BASE62_ALPHABET.find(ch)
+        if idx < 0:
+            return None
+        dec = dec * 62 + idx
+    dec_str = str(dec)
+    if len(dec_str) != 10:
+        return None
+    ui_type = int(dec_str[0])
+    if ui_type not in (TD_RECIPE_UI_STANDARD, TD_RECIPE_UI_TIMED, TD_RECIPE_UI_EXTRA):
+        return None
+    return ui_type, int(dec_str[1:3])
+
+
 def compute_dryer_opt_mask(
     program_mask1: int, anticrease: bool, best_ironing: bool
 ) -> int:
@@ -405,6 +429,63 @@ class ModernDryerCommandBuilder(DryerCommandBuilder):
             opt_mask=opt_mask,
             recipe_id=recipe_id,
             pr_str=pr_str,
+        )
+        params["DelMd"] = 1
+        params["DelVl"] = delay_minutes
+        return params
+
+    def build_extra_start(
+        self,
+        selector_position: int,
+        dry_level: int | None,
+        time_key: int | None,
+        rapid_level: int | None,
+        opt_mask: int,
+        recipe_id: str,
+        pr_str: str,
+    ) -> dict[str, str | int]:
+        """Build parameters to start a downloadable extra drying cycle.
+
+        Confirmed via DryerProgram.paramsStartExtraProgram (classes2.dex:673-693).
+        """
+        params: dict[str, str | int] = {"Write": 1}
+        if dry_level is not None:
+            params["DryLev"] = dry_level
+        params["PrNm"] = selector_position
+        if rapid_level is not None:
+            params["Rapido"] = rapid_level
+        if time_key is not None:
+            params["Time"] = time_key
+        params["OptMsk"] = opt_mask
+        params["RecipeId"] = recipe_id
+        params["PrStr"] = pr_str
+        params["StSt"] = 1
+        return params
+
+    def build_extra_delay_start(
+        self,
+        selector_position: int,
+        dry_level: int | None,
+        time_key: int | None,
+        rapid_level: int | None,
+        delay_minutes: int,
+        opt_mask: int,
+        recipe_id: str,
+        pr_str: str,
+    ) -> dict[str, str | int]:
+        """Build parameters to schedule a delayed downloadable extra drying cycle.
+
+        Confirmed via DryerProgram.setDelayedStartParams & APIAccessor.startProgram
+        (classes2.dex:600-618, 535-541).
+        """
+        params = self.build_extra_start(
+            selector_position,
+            dry_level,
+            time_key,
+            rapid_level,
+            opt_mask,
+            recipe_id,
+            pr_str,
         )
         params["DelMd"] = 1
         params["DelVl"] = delay_minutes

@@ -147,6 +147,9 @@
       },
       "dryer_best_ironing_switch": {
         "name": "Суперлёгкая глажка"
+      },
+      "dryer_extra_programs_switch": {
+        "name": "Специальные программы"
       }
     }
   },

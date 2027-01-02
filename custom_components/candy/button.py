@@ -20,6 +20,7 @@ from homeassistant.helpers.update_coordinator import (
 from homeassistant.util import dt as dt_util
 
 from .client import (
+    TD_RECIPE_UI_EXTRA,
     TD_RECIPE_UI_STANDARD,
     TD_RECIPE_UI_TIMED,
     TD_TIME_KEY_TO_MINUTES,
@@ -27,6 +28,7 @@ from .client import (
     DishwasherProgram,
     DownloadableProgram,
     ModernDryerCommandBuilder,
+    TumbleDryerDownloadableProgram,
     TumbleDryerProgram,
     TumbleDryerStatus,
     WashingMachineStatistics,
@@ -149,6 +151,7 @@ from .helpers import (
     is_washer_dryer,
     localized_notification_text,
     remote_control_enabled,
+    resolved_modern_dryer_extra_programs,
     restore_last_known_statistics,
     supports_remote_pause,
     wash_device_info,
@@ -266,10 +269,13 @@ async def async_setup_entry(
         dryer_programs = parse_dryer_programs(raw_programs)
         if is_modern_dryer(interface_type):
             dryer_programs = [p for p in dryer_programs if p.selector_position != 15]
+        extra_programs = resolved_modern_dryer_extra_programs(
+            config_entry, dryer_programs
+        )
 
         dryer_buttons: list[ButtonEntity] = [
             CandyDryerStartButton(
-                coordinator, config_entry, dryer_client, dryer_programs
+                coordinator, config_entry, dryer_client, dryer_programs, extra_programs
             ),
             CandyDryerStopButton(coordinator, config_entry, dryer_client),
             CandyDryerPauseButton(coordinator, config_entry, dryer_client),
@@ -1229,9 +1235,11 @@ class CandyDryerStartButton(CandyDryerButtonBase):
         config_entry: ConfigEntry,
         client: CandyClient,
         programs: list[TumbleDryerProgram],
+        extra_programs: list[TumbleDryerDownloadableProgram],
     ) -> None:
         super().__init__(coordinator, config_entry, client)
         self._programs = programs
+        self._extra_programs = extra_programs
 
     @property
     def unique_id(self) -> str:
@@ -1302,6 +1310,52 @@ class CandyDryerStartButton(CandyDryerButtonBase):
         lang = self.config_entry.data.get(
             CONF_KEY_PROGRAM_LANGUAGE, self.hass.config.language
         )
+        extra_program = next(
+            (
+                e
+                for e in self._extra_programs
+                if e.category_prefixed(lang) == program_name
+            ),
+            None,
+        )
+        if extra_program is not None:
+            builder = get_dryer_command_builder(
+                self.config_entry.data.get(CONF_KEY_INTERFACE_TYPE, "")
+            )
+            if not isinstance(builder, ModernDryerCommandBuilder):
+                raise ValueError(
+                    "Downloadable extra dryer programs require ModernDryerCommandBuilder"
+                )
+            opt_mask = compute_dryer_opt_mask(extra_program.mask1, False, False)
+            target_dt = dt_util.utcnow() + timedelta(minutes=delay_minutes)
+            recipe_id = encode_dryer_recipe_id(
+                TD_RECIPE_UI_EXTRA, extra_program.program_id, target_dt
+            )
+            pr_str = extra_program.localized_name(lang)
+            if delay_minutes > 0:
+                params = builder.build_extra_delay_start(
+                    extra_program.selector_position,
+                    extra_program.dry_level,
+                    extra_program.time_key,
+                    extra_program.rapid_level,
+                    delay_minutes,
+                    opt_mask,
+                    recipe_id,
+                    pr_str,
+                )
+            else:
+                params = builder.build_extra_start(
+                    extra_program.selector_position,
+                    extra_program.dry_level,
+                    extra_program.time_key,
+                    extra_program.rapid_level,
+                    opt_mask,
+                    recipe_id,
+                    pr_str,
+                )
+            await self._send_command_and_refresh(urlencode(params, quote_via=quote))
+            return
+
         program = next(
             (p for p in self._programs if p.localized_name(lang) == program_name),
             None,

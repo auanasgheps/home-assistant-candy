@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .dryer_commands import TD_TIME_KEY_TO_MINUTES
+
 _PROGRAM_NAMES: dict[str, dict[str, str]] = json.loads(
     (Path(__file__).parent / "program_names.json").read_text(encoding="utf-8")
 )
@@ -918,6 +920,312 @@ class TumbleDryerProgram:
         """Return the program description in the given BCP-47 language code, or None."""
         translations = _PROGRAM_NAMES.get(self.name + "_DESCRIPTION", {})
         return translations.get(language) or translations.get("en") or None
+
+
+# Confirmed via com.candy.tdlibrary.utils.MappingProgramsDownload (classes2.dex:41-55)
+# Canonical stripped names matching TumbleDryerProgram.from_dict() prefix stripping.
+_TD_EXTRA_FALLBACK_PRIORITY: dict[int, tuple[str, ...]] = {
+    22: ("XXL_LOAD", "BED_AND_BATH", "WHITES"),
+    23: ("JEANS", "DUVET", "WHITES"),
+    24: (
+        "SHIRTS",
+        "SYNTHETICS",
+        "SUPER_EASY_IRON_SYNTHETICS",
+        "SUPER_EASY_IRON_MISTI",
+        "HYBRID_SYNTHETIC",
+        "HYBRID_SPEED_MIXED",
+        "ECOSPEED_MIXED",
+        "ECOSPEED_SYNTHETICS",
+    ),
+    25: ("WOOL", "WOOL_FINISH", "WOOLMARK"),
+    26: ("TRAINERS", "WHITES"),
+    27: ("WHITES",),
+    28: (
+        "SYNTHETICS",
+        "SUPER_EASY_IRON_SYNTHETICS",
+        "SUPER_EASY_IRON_MISTI",
+        "HYBRID_SYNTHETIC",
+        "HYBRID_SPEED_MIXED",
+        "ECOSPEED_MIXED",
+        "ECOSPEED_SYNTHETICS",
+    ),
+    29: ("ANTIALLERGY", "EXTRA_HYGIENE", "WHITES"),
+    30: (
+        "BABY",
+        "SYNTHETICS",
+        "SUPER_EASY_IRON_SYNTHETICS",
+        "SUPER_EASY_IRON_MISTI",
+        "HYBRID_SYNTHETIC",
+        "HYBRID_SPEED_MIXED",
+        "ECOSPEED_MIXED",
+        "ECOSPEED_SYNTHETICS",
+    ),
+    31: ("SUPER_EASY_IRON_XXL", "SUPER_EASY_IRON_SYNTHETICS", "WHITES"),
+    32: (
+        "WATERPROOF_REVITALIZE",
+        "SYNTHETICS",
+        "SUPER_EASY_IRON_SYNTHETICS",
+        "SUPER_EASY_IRON_MISTI",
+        "HYBRID_SYNTHETIC",
+        "HYBRID_SPEED_MIXED",
+        "ECOSPEED_MIXED",
+        "ECOSPEED_SYNTHETICS",
+    ),
+    33: (
+        "SYNTHETICS",
+        "SUPER_EASY_IRON_SYNTHETICS",
+        "SUPER_EASY_IRON_MISTI",
+        "HYBRID_SYNTHETIC",
+        "HYBRID_SPEED_MIXED",
+        "ECOSPEED_MIXED",
+        "ECOSPEED_SYNTHETICS",
+    ),
+    34: ("SYNTHETICS", "RAPID_30_45_59", "ZOOM_59"),
+    35: ("SAVING_30_MIN", "RAPID_30_45_59", "RAPID_30", "ANTI_ODOURS"),
+    36: (
+        "SUPER_EASY_IRON_SYNTHETICS",
+        "SUPER_EASY_IRON_MISTI",
+        "SHIRTS",
+        "SYNTHETICS",
+    ),
+}
+
+# Confirmed via com.candy.tdlibrary.utils.MappingProgramsDownload.parametersProgram
+# (classes2.dex:56-71): key -> (dry_level, time_key, rapid_level)
+_TD_EXTRA_PARAMETERS: dict[str, tuple[int | None, int | None, int | None]] = {
+    "22": (3, None, None),
+    "22a": (4, None, None),
+    "23": (4, None, None),
+    "24": (2, None, None),
+    "25": (None, None, None),
+    "26": (None, 5, None),
+    "27": (3, None, None),
+    "28": (3, None, None),
+    "29": (4, None, None),
+    "30": (3, None, None),
+    "31": (1, None, None),
+    "32": (2, None, None),
+    "33": (None, 7, None),
+    "34": (None, None, 3),
+    "35": (None, None, 1),
+    "36": (1, None, None),
+}
+
+# Confirmed via DryerProgram.createTDWiFiProgram (classes2.dex:811)
+_TD_EXTRA_SKIPPED_NAMES: frozenset[str] = frozenset(
+    {"OFF", "DUAL_TD_PROGRAM_DOWNLOAD_DRY_RAPID_60_MIN_DELICATES"}
+)
+
+# Confirmed via MappingVisualExtraPrograms (classes2.dex:10-37)
+_TD_EXTRA_CATEGORY_TRANSLATIONS: dict[str, dict[str, str]] = {
+    "DUAL_TD_PROGRAMS_DOWNLOAD_MENU_HOME_CARE": {
+        "en": "Home Care",
+        "cs": "Domácí péče",
+        "de": "Haushalt",
+        "el": "Φροντίδα Σπιτιού",
+        "es": "Cuidado del Hogar",
+        "fr": "Soin ménager",
+        "hr": "Kućna njega",
+        "it": "Casa",
+        "nl": "Home Care",
+        "pl": "Domowy",
+        "pt": "Cuidado da Casa",
+        "ro": "Întreținere casă",
+        "ru": "Домашний уход",
+        "sk": "Domáca starostlivosť",
+        "sl": "Skrb za dom",
+        "sr": "Kućna nega",
+        "tr": "Home Care",
+    },
+    "DUAL_TD_PROGRAMS_DOWNLOAD_MENU_SPECIAL_CARE": {
+        "en": "Special Care",
+        "cs": "Speciální péče",
+        "de": "Feinwäsche",
+        "el": "Ειδική Φροντίδα",
+        "es": "Cuidado Especial",
+        "fr": "Soin spécial",
+        "hr": "Posebna njega",
+        "it": "Delicati",
+        "nl": "Special Care",
+        "pl": "Super delikatne",
+        "pt": "Cuidado Especial",
+        "ro": "Îngrijire specială",
+        "ru": "Специальный уход",
+        "sk": "Špeciálna starostlivosť",
+        "sl": "Posebna nega",
+        "sr": "Posebna nega",
+        "tr": "Özel Bakım",
+    },
+}
+
+
+@dataclass
+class TumbleDryerDownloadableProgram:
+    """A resolved downloadable extra program for modern tdlibrary tumble dryers.
+
+    Confirmed via DryerProgram.createTDWiFiProgram & SearchProgramDownload
+    (classes2.dex:804-895).
+    """
+
+    program_id: int
+    name: str
+    brand: str
+    category: str
+    parent: int
+    selector_position: int
+    dry_level: int | None
+    time_key: int | None
+    rapid_level: int | None
+    duration: int
+    mask1: int
+    mask2: int
+
+    def localized_name(self, language: str) -> str:
+        """Return the program name in the given BCP-47 language code."""
+        translations = _PROGRAM_NAMES.get(self.name, {})
+        return (
+            translations.get(language)
+            or translations.get("en")
+            or self.name.replace("_", " ").title()
+        )
+
+    def localized_description(self, language: str) -> str | None:
+        """Return the program description in the given BCP-47 language code, or None."""
+        translations = _PROGRAM_NAMES.get(self.name + "_DESCRIPTION", {})
+        return translations.get(language) or translations.get("en") or None
+
+    def category_name(self, language: str) -> str:
+        """Return the localized category name (Home Care / Special Care)."""
+        translations = _TD_EXTRA_CATEGORY_TRANSLATIONS.get(self.category, {})
+        return translations.get(language) or translations.get("en", "")
+
+    def category_prefixed(self, language: str) -> str:
+        """Return 'Category - Program' matching DownloadableProgram.category_prefixed."""
+        cat = self.category_name(language)
+        prog = self.localized_name(language)
+        return f"{cat} - {prog}" if cat else prog
+
+
+def resolve_dryer_downloadable_programs(
+    cloud_raw: list[dict[str, Any]],
+    standard_programs: list[TumbleDryerProgram],
+    brand: str,
+) -> list[TumbleDryerDownloadableProgram]:
+    """Resolve td_wifi_download_programs against an appliance's standard dial programs.
+
+    Confirmed via DryerProgram.createTDWiFiProgram & SearchProgramDownload
+    (classes2.dex:804-895) and DryerProgram.getRealmDetachedProgramsExtraByCategory
+    (classes2.dex:495-516).
+    """
+    if not cloud_raw or not standard_programs:
+        return []
+
+    target_brand = (brand or "candy").strip().lower()
+    # Keep first (lowest) selector_position per canonical program name, excluding slot 15.
+    std_by_name: dict[str, TumbleDryerProgram] = {}
+    for prog in standard_programs:
+        if prog.selector_position in (0, 15):
+            continue
+        if prog.name not in std_by_name:
+            std_by_name[prog.name] = prog
+
+    if not std_by_name:
+        return []
+
+    resolved: list[TumbleDryerDownloadableProgram] = []
+    seen_ids: set[int] = set()
+    for entry in cloud_raw:
+        if not isinstance(entry, dict):
+            continue
+        raw = entry.get("td_wifi_download_program", entry)
+        if not isinstance(raw, dict):
+            continue
+
+        entry_brand = str(raw.get("brand") or "").strip().lower()
+        if entry_brand and entry_brand != target_brand:
+            continue
+
+        raw_name = str(raw.get("name") or "").strip()
+        if not raw_name or raw_name in _TD_EXTRA_SKIPPED_NAMES:
+            continue
+
+        try:
+            program_id = int(raw["id"])
+        except (KeyError, ValueError, TypeError):
+            continue
+        if program_id in seen_ids:
+            continue
+
+        cmd_params = raw.get("command_parameters") or {}
+        if not isinstance(cmd_params, dict):
+            cmd_params = {}
+        if str(cmd_params.get("program_selection") or "") == "15":
+            continue
+
+        parent_raw = str(cmd_params.get("parent") or "").strip()
+        parent_str = parent_raw if parent_raw else "24"
+        try:
+            parent_int = int(parent_str)
+        except ValueError:
+            continue
+
+        candidates = _TD_EXTRA_FALLBACK_PRIORITY.get(parent_int)
+        if not candidates:
+            continue
+
+        base: TumbleDryerProgram | None = None
+        for candidate_name in candidates:
+            if candidate_name in std_by_name:
+                base = std_by_name[candidate_name]
+                break
+        if base is None:
+            continue
+
+        # Confirmed via DryerProgram.SearchProgramDownload (classes2.dex:866-867):
+        # parent 22 resolving to WHITES uses "22a" (DryLev=4 Bone Dry).
+        param_key = (
+            "22a" if parent_str == "22" and base.name == "WHITES" else parent_str
+        )
+        param_spec = _TD_EXTRA_PARAMETERS.get(param_key)
+        if param_spec is None:
+            continue
+        dry_level, time_key, rapid_level = param_spec
+
+        duration = 0
+        if time_key is not None:
+            duration = TD_TIME_KEY_TO_MINUTES.get(time_key, 0)
+        elif rapid_level is not None:
+            duration = TD_TIME_KEY_TO_MINUTES.get(rapid_level, 0)
+
+        stripped_name = raw_name
+        for prefix in (
+            "__HOOVER__DUAL_TD_PROGRAM_DOWNLOAD_",
+            "DUAL_TD_PROGRAM_DOWNLOAD_",
+        ):
+            if stripped_name.startswith(prefix):
+                stripped_name = stripped_name[len(prefix) :]
+                break
+
+        area = str(raw.get("area") or "").strip()
+        seen_ids.add(program_id)
+        resolved.append(
+            TumbleDryerDownloadableProgram(
+                program_id=program_id,
+                name=stripped_name,
+                brand=entry_brand or target_brand,
+                category=area,
+                parent=parent_int,
+                selector_position=base.selector_position,
+                dry_level=dry_level,
+                time_key=time_key,
+                rapid_level=rapid_level,
+                duration=duration,
+                mask1=base.mask1,
+                mask2=base.mask2,
+            )
+        )
+
+    return resolved
 
 
 @dataclass
