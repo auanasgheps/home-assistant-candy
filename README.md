@@ -80,7 +80,7 @@ Untested or unlisted appliances families may not behave correctly. If such cases
 | Series / Platform | Interface / Family | Tested | Notes |
 |---|---|---|---|
 | Candy & Hoover DualTech | `TD_DIGIT_*`, `TD_LED_*`, `3D_DUAL` | Yes | Reference hardware `GVS H9A2TCE-80`, `GVSH9A2DCE-80`, `GVSF H10A2TCE-19`. |
-| Candy Smart Pro | `TD_SMARTPRO_*` | Yes | Reference hardware `CSO H7A3TE-S` (`TD_SMARTPRO_5D_HP_DOOR`). Supports 30-min delay steps (`5D`), Anti-Crease / Best Ironing switches, and total cycle statistics. |
+| Candy Smart Pro | `TD_SMARTPRO_*` | Yes | Reference hardware `CSO H7A3TE-S` (`TD_SMARTPRO_5D_HP_DOOR`). |
 
 #### Dishwashers
 
